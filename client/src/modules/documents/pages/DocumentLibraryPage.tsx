@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { useOrganization } from '../../../context/OrganizationContext';
+import { useWorkspace } from '../../../context/WorkspaceContext';
 import { useDocuments, useDocumentStats } from '../hooks/useDocuments';
 import { DocumentTable } from '../components/DocumentTable';
 import { DocumentCard } from '../components/DocumentCard';
@@ -17,8 +17,8 @@ import type { ListDocumentsParams, DocumentResponse } from '../types/document';
 import { formatFileSize } from '../types/document';
 
 export function DocumentLibraryPage() {
-  const { activeOrganization } = useOrganization();
-  const workspaceId = activeOrganization?.id;
+  const { activeWorkspace } = useWorkspace();
+  const workspaceId = activeWorkspace?.id;
 
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
   const [params, setParams] = useState<ListDocumentsParams>({
@@ -33,7 +33,7 @@ export function DocumentLibraryPage() {
   const [showUploader, setShowUploader] = useState(false);
 
   const { data, isLoading, refetch } = useDocuments(params);
-  const { data: stats } = useDocumentStats(workspaceId!);
+  const { data: stats } = useDocumentStats();
 
   const documents = data?.documents || [];
   const pagination = data?.pagination;

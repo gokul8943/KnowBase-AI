@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { useOrganization } from '../../../context/OrganizationContext';
+import { useWorkspace } from '../../../context/WorkspaceContext';
 import { documentApi } from '../api/documentApi';
 import type { UploadResponse } from '../types/document';
 import type { FileWithProgress } from '../types/document';
@@ -11,8 +11,8 @@ interface UseDocumentUploadOptions {
 }
 
 export function useDocumentUpload(options: UseDocumentUploadOptions = {}) {
-  const { activeOrganization } = useOrganization();
-  const workspaceId = activeOrganization?.id;
+  const { activeWorkspace } = useWorkspace();
+  const workspaceId = activeWorkspace?.id;
   const [files, setFiles] = useState<FileWithProgress[]>([]);
   const [isUploading, setIsUploading] = useState(false);
 

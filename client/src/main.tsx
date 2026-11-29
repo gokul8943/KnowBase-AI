@@ -6,6 +6,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { Toaster } from './components/ui/toaster';
 import { AuthProvider } from './context/AuthContext';
 import { OrganizationProvider } from './context/OrganizationProvider';
+import { WorkspaceProvider } from './context/WorkspaceContext';
 import { App } from './App';
 import './style.css';
 
@@ -25,8 +26,10 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <BrowserRouter>
         <AuthProvider>
           <OrganizationProvider>
-            <App />
-            <Toaster />
+            <WorkspaceProvider>
+              <App />
+              <Toaster />
+            </WorkspaceProvider>
           </OrganizationProvider>
         </AuthProvider>
       </BrowserRouter>

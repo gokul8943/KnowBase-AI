@@ -18,7 +18,10 @@ export const documentApi = {
       `/workspaces/${workspaceId}/documents`,
       formData,
       {
-        // Don't set Content-Type - browser will set it with boundary
+        // Don't set Content-Type - browser will set it with boundary automatically
+        headers: {
+          'Content-Type': undefined,
+        },
         onUploadProgress: () => {
           // Progress handled by the hook
         },

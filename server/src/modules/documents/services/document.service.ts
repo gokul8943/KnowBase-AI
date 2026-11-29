@@ -7,7 +7,9 @@ import { sanitizeFilename } from '../utils/file-validation';
 import { NotFoundError, AuthorizationError } from '../../../shared/errors/AppError';
 import type { Document, DocumentStatus } from '@prisma/client';
 import type { ValidatedFile } from '../utils/file-validation';
+import type { DocumentResponse } from '../types/document.types';
 import { getCloudinaryFolder } from '../../../config/cloudinary';
+import { unlinkSync, existsSync } from 'fs';
 
 interface UploadResult {
   document: Document;
@@ -20,6 +22,16 @@ interface UploadOptions {
   userId: string;
   files: ValidatedFile[];
 }
+
+const cleanupFile = (filePath: string) => {
+  try {
+    if (existsSync(filePath)) {
+      unlinkSync(filePath);
+    }
+  } catch {
+    // Ignore cleanup errors
+  }
+};
 
 export const documentService = {
   async uploadDocuments({ workspaceId, userId, files }: UploadOptions): Promise<UploadResult[]> {
@@ -38,8 +50,9 @@ export const documentService = {
     const results: UploadResult[] = [];
 
     for (const { file, extension, mimeType } of files) {
+      const filePath = file.path;
       try {
-        const checksum = calculateChecksum(file.path);
+        const checksum = calculateChecksum(filePath);
 
         const existing = await documentRepository.findByChecksum(workspaceId, checksum);
         if (existing) {
@@ -48,46 +61,41 @@ export const documentService = {
             success: false,
             error: `File "${file.originalname}" already exists (duplicate content)`,
           });
+          cleanupFile(filePath);
           continue;
         }
 
         const originalName = sanitizeFilename(file.originalname);
         const name = originalName.replace(/\.[^/.]+$/, '');
 
-        const pendingDoc = await documentRepository.create({
+        const storageMetadata = await cloudinaryStorage.upload({
+          filePath,
+          originalName,
+          mimeType,
+          folder: getCloudinaryFolder(),
+        });
+
+        const uploadedDoc = await documentRepository.create({
           organizationId,
           workspaceId,
           uploadedById: userId,
           name,
           originalName,
           storageProvider: 'cloudinary',
-          cloudinaryPublicId: '',
-          cloudinaryResourceType: '',
+          cloudinaryPublicId: storageMetadata.publicId,
+          cloudinaryResourceType: storageMetadata.resourceType,
           mimeType,
           extension,
           size: BigInt(file.size),
           checksum,
-          status: 'UPLOADING',
-        });
-
-        await documentRepository.updateStatus(pendingDoc.id, 'UPLOADING');
-
-        const storageMetadata = await cloudinaryStorage.upload({
-          filePath: file.path,
-          originalName,
-          mimeType,
-          folder: getCloudinaryFolder(),
-        });
-
-        const uploadedDoc = await documentRepository.update(pendingDoc.id, {
-          cloudinaryPublicId: storageMetadata.publicId,
-          cloudinaryResourceType: storageMetadata.resourceType,
           status: 'UPLOADED',
         });
 
         results.push({ document: uploadedDoc, success: true });
+        cleanupFile(filePath);
       } catch (error) {
         console.error(`Upload failed for ${file.originalname}:`, error);
+        cleanupFile(filePath);
         results.push({
           document: null as unknown as Document,
           success: false,
@@ -213,7 +221,7 @@ export const documentService = {
     return documentRepository.getStats(workspaceId);
   },
 
-  mapToResponse(document: Document & { uploadedBy?: { id: string; name: string; email: string } }) {
+  mapToResponse(document: Document & { uploadedBy?: { id: string; name: string; email: string } }): DocumentResponse {
     return {
       id: document.id,
       organizationId: document.organizationId,
@@ -226,7 +234,8 @@ export const documentService = {
       cloudinaryResourceType: document.cloudinaryResourceType,
       mimeType: document.mimeType,
       extension: document.extension,
-      size: document.size,
+      // Prisma returns BigInt; JSON.stringify cannot serialize it and the client expects a string.
+      size: document.size.toString(),
       checksum: document.checksum,
       status: document.status,
       errorMessage: document.errorMessage,

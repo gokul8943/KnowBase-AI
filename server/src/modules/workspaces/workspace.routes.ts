@@ -3,8 +3,8 @@ import { workspaceController } from './workspace.controller';
 import { documentController } from '../documents/controllers/document.controller';
 import { validate } from '../../middleware/validate';
 import { authMiddleware } from '../../middleware/auth';
-import { requireOrganizationMember, requireWorkspaceMember } from '../organizations/organization.middleware';
-import { createWorkspaceSchema, updateWorkspaceSchema, workspaceIdParamSchema, organizationIdParamSchema } from './workspace.validation';
+import { requireWorkspaceMember } from '../organizations/organization.middleware';
+import { updateWorkspaceSchema, workspaceIdParamSchema } from './workspace.validation';
 import { listDocumentsQuerySchema } from '../documents/validators/document.validation';
 import multer from 'multer';
 import { config } from '../../config';
@@ -35,9 +35,7 @@ const upload = multer({
   },
 });
 
-router.get('/organizations/:organizationId/workspaces', validate(organizationIdParamSchema), requireOrganizationMember, workspaceController.list);
 router.get('/:workspaceId', validate(workspaceIdParamSchema), workspaceController.get);
-router.post('/organizations/:organizationId/workspaces', validate(createWorkspaceSchema), requireOrganizationMember, workspaceController.create);
 router.patch('/:workspaceId', validate(updateWorkspaceSchema), workspaceController.update);
 router.delete('/:workspaceId', validate(workspaceIdParamSchema), workspaceController.delete);
 

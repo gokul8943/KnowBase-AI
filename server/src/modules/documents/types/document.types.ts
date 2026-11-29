@@ -1,5 +1,6 @@
-import type { DocumentStatus } from '@prisma/client';
+import type { Document, DocumentStatus } from '@prisma/client';
 
+/** JSON-safe shape returned by the API. Prisma `BigInt` fields are strings. */
 export interface DocumentResponse {
   id: string;
   organizationId: string;
@@ -12,13 +13,18 @@ export interface DocumentResponse {
   cloudinaryResourceType: string;
   mimeType: string;
   extension: string;
-  size: bigint;
+  size: string;
   checksum: string;
   status: DocumentStatus;
   errorMessage: string | null;
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;
+  uploadedBy?: {
+    id: string;
+    name: string;
+    email: string;
+  };
 }
 
 export interface ListDocumentsParams {
@@ -32,7 +38,8 @@ export interface ListDocumentsParams {
 }
 
 export interface PaginatedDocumentsResponse {
-  documents: DocumentResponse[];
+  /** Raw Prisma records; controllers serialize via `documentService.mapToResponse`. */
+  documents: Document[];
   pagination: {
     page: number;
     limit: number;

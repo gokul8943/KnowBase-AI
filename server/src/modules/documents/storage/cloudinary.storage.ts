@@ -52,7 +52,8 @@ export class CloudinaryStorage implements IStorageProvider {
       };
     } catch (error) {
       if (error instanceof AppError) throw error;
-      throw new AppError('STORAGE_UPLOAD_FAILED', 'Failed to upload file to storage', 500);
+      console.error('Cloudinary upload error:', error);
+      throw new AppError('STORAGE_UPLOAD_FAILED', `Failed to upload file to storage: ${error instanceof Error ? error.message : 'Unknown error'}`, 500);
     }
   }
 

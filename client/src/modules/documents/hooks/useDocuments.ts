@@ -1,11 +1,11 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useOrganization } from '../../../context/OrganizationContext';
+import { useWorkspace } from '../../../context/WorkspaceContext';
 import { documentApi } from '../api/documentApi';
 import type { ListDocumentsParams } from '../types/document';
 
 export function useDocuments(params: ListDocumentsParams = {}) {
-  const { activeOrganization } = useOrganization();
-  const workspaceId = activeOrganization?.id;
+  const { activeWorkspace } = useWorkspace();
+  const workspaceId = activeWorkspace?.id;
 
   return useQuery({
     queryKey: ['documents', workspaceId, params],
@@ -24,10 +24,13 @@ export function useDocument(documentId: string) {
   });
 }
 
-export function useDocumentStats(workspaceId: string) {
+export function useDocumentStats() {
+  const { activeWorkspace } = useWorkspace();
+  const workspaceId = activeWorkspace?.id;
+
   return useQuery({
     queryKey: ['documentStats', workspaceId],
-    queryFn: () => documentApi.getStats(workspaceId),
+    queryFn: () => documentApi.getStats(workspaceId!),
     enabled: !!workspaceId,
     staleTime: 60000,
   });
@@ -35,8 +38,8 @@ export function useDocumentStats(workspaceId: string) {
 
 export function useUploadDocuments() {
   const queryClient = useQueryClient();
-  const { activeOrganization } = useOrganization();
-  const workspaceId = activeOrganization?.id;
+  const { activeWorkspace } = useWorkspace();
+  const workspaceId = activeWorkspace?.id;
 
   return useMutation({
     mutationFn: (files: File[]) => documentApi.upload(workspaceId!, files),
@@ -49,8 +52,8 @@ export function useUploadDocuments() {
 
 export function useDeleteDocument() {
   const queryClient = useQueryClient();
-  const { activeOrganization } = useOrganization();
-  const workspaceId = activeOrganization?.id;
+  const { activeWorkspace } = useWorkspace();
+  const workspaceId = activeWorkspace?.id;
 
   return useMutation({
     mutationFn: (documentId: string) => documentApi.delete(documentId),
@@ -63,8 +66,8 @@ export function useDeleteDocument() {
 
 export function useUpdateDocument() {
   const queryClient = useQueryClient();
-  const { activeOrganization } = useOrganization();
-  const workspaceId = activeOrganization?.id;
+  const { activeWorkspace } = useWorkspace();
+  const workspaceId = activeWorkspace?.id;
 
   return useMutation({
     mutationFn: ({ documentId, name }: { documentId: string; name: string }) => documentApi.update(documentId, name),

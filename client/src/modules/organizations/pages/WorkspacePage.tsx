@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useOrganization } from '../../../context/OrganizationContext';
+import { useWorkspace } from '../../../context/WorkspaceContext';
 import { workspaceApi } from '../../../modules/workspaces/api/workspaceApi';
 import { Loader2, Building2, Settings, Edit2, Save, X, Sparkles, Plus } from 'lucide-react';
 import { format } from 'date-fns';
@@ -43,23 +44,17 @@ type CreateWorkspaceForm = z.infer<typeof createWorkspaceSchema>;
 
 export function WorkspacePage() {
   const { activeOrganization } = useOrganization();
-  const queryClient = useQueryClient();
+  const { activeWorkspace, workspaces, setActiveWorkspace, isLoading, refreshWorkspaces } = useWorkspace();
   const [isEditing, setIsEditing] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  const { data: workspaces = [], isLoading } = useQuery({
-    queryKey: ['workspaces', activeOrganization?.id],
-    queryFn: () => workspaceApi.list(activeOrganization!.id),
-    enabled: !!activeOrganization,
-  });
-
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: UpdateWorkspaceForm }) =>
       workspaceApi.update(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['workspaces', activeOrganization?.id] });
+      refreshWorkspaces();
       setIsEditing(false);
       setSuccess('Workspace updated successfully');
     },
@@ -72,7 +67,7 @@ export function WorkspacePage() {
     mutationFn: (data: CreateWorkspaceForm) =>
       workspaceApi.create(activeOrganization!.id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['workspaces', activeOrganization?.id] });
+      refreshWorkspaces();
       setDialogOpen(false);
       setSuccess('Workspace created successfully');
     },
@@ -89,12 +84,12 @@ export function WorkspacePage() {
   } = useForm<UpdateWorkspaceForm | CreateWorkspaceForm>({
     resolver: zodResolver(dialogOpen ? createWorkspaceSchema : updateWorkspaceSchema),
     defaultValues: {
-      name: workspaces[0]?.name || '',
-      description: workspaces[0]?.description || '',
+      name: activeWorkspace?.name || '',
+      description: activeWorkspace?.description || '',
     },
   });
 
-  const workspace = workspaces[0];
+  const workspace = activeWorkspace;
 
   const onSubmit = (data: UpdateWorkspaceForm | CreateWorkspaceForm) => {
     setError(null);
@@ -121,6 +116,14 @@ export function WorkspacePage() {
     setDialogOpen(true);
     setIsEditing(false);
     reset({ name: '', description: '' });
+  };
+
+  const handleSelectWorkspace = (ws: typeof workspaces[0]) => {
+    setActiveWorkspace(ws);
+    reset({
+      name: ws.name,
+      description: ws.description || '',
+    });
   };
 
   if (!activeOrganization) {
@@ -160,7 +163,7 @@ export function WorkspacePage() {
                   <div className="h-12 w-12 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
                     <Sparkles className="h-7 w-7 text-primary" />
                   </div>
-                  <div>
+                  <div className="space-y-2">
                     {isEditing ? (
                       <FormField
                         label="Workspace Name"
@@ -175,10 +178,27 @@ export function WorkspacePage() {
                       </FormField>
                     ) : (
                       <>
-                        <h2 className="text-xl font-semibold">{workspace.name}</h2>
-                        <Badge variant="secondary" className="mt-1">
-                          {activeOrganization.name}
-                        </Badge>
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-xl font-semibold">{workspace.name}</h2>
+                          <Badge variant="secondary" className="mt-1">
+                            {activeOrganization.name}
+                          </Badge>
+                        </div>
+                        {workspaces.length > 1 && (
+                          <div className="flex items-center gap-2">
+                            <select
+                              value={workspace.id}
+                              onChange={(e) => handleSelectWorkspace(workspaces.find(w => w.id === e.target.value)!)}
+                              className="border border-input bg-background rounded-md px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                            >
+                              {workspaces.map((ws) => (
+                                <option key={ws.id} value={ws.id}>
+                                  {ws.name} {ws.id === workspace.id && '(active)'}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
                       </>
                     )}
                   </div>
