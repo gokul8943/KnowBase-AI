@@ -2,12 +2,13 @@ import { format } from 'date-fns';
 import { Card, CardContent, CardFooter } from '../../../components/ui/card';
 import { Badge } from '../../../components/ui/badge';
 import { Button } from '../../../components/ui/button';
-import { MoreHorizontal, Download, Eye, Trash2, FileText, Table as TableIcon } from 'lucide-react';
+import { MoreHorizontal, Download, Eye, Trash2, FileText, Table as TableIcon, Play, RefreshCw } from 'lucide-react';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '../../../components/ui/dropdown-menu';
-import { useDeleteDocument } from '../hooks/useDocuments';
+import { useDeleteDocument, useProcessDocument, useRetryProcessing } from '../hooks/useDocuments';
 import { documentApi } from '../api/documentApi';
+import { ProcessingStatusBadge } from './ProcessingStatusBadge';
 import type { DocumentResponse } from '../types/document';
-import { STATUS_LABELS, FILE_TYPE_LABELS, formatFileSize } from '../types/document';
+import { STATUS_LABELS, FILE_TYPE_LABELS, formatFileSize, canRetryProcessing } from '../types/document';
 
 interface DocumentCardProps {
   document: DocumentResponse;
@@ -25,6 +26,16 @@ const statusVariants = {
 
 export function DocumentCard({ document, onViewDetails }: DocumentCardProps) {
   const deleteMutation = useDeleteDocument();
+  const processMutation = useProcessDocument();
+  const retryMutation = useRetryProcessing();
+
+  const handleProcess = (doc: DocumentResponse) => {
+    if (doc.status === 'UPLOADED') processMutation.mutate(doc.id);
+  };
+
+  const handleRetry = (doc: DocumentResponse) => {
+    if (doc.status === 'UPLOADED') retryMutation.mutate(doc.id);
+  };
 
   const handleDownload = async (doc: DocumentResponse) => {
     const data = await documentApi.download(doc.id);
@@ -96,6 +107,26 @@ export function DocumentCard({ document, onViewDetails }: DocumentCardProps) {
                 <Download className="h-4 w-4" />
                 Download
               </DropdownMenuItem>
+              {document.status === 'UPLOADED' && document.processingStatus === 'NOT_STARTED' && (
+                <DropdownMenuItem
+                  onClick={() => handleProcess(document)}
+                  className="flex items-center gap-2 text-[#3157D5]"
+                  disabled={processMutation.isPending || retryMutation.isPending}
+                >
+                  <Play className="h-4 w-4" />
+                  Process text
+                </DropdownMenuItem>
+              )}
+              {document.status === 'UPLOADED' && canRetryProcessing(document.processingStatus) && (
+                <DropdownMenuItem
+                  onClick={() => handleRetry(document)}
+                  className="flex items-center gap-2 text-[#3157D5]"
+                  disabled={processMutation.isPending || retryMutation.isPending}
+                >
+                  <RefreshCw className="h-4 w-4" />
+                  Retry processing
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={() => handleDelete(document)}
@@ -139,9 +170,12 @@ export function DocumentCard({ document, onViewDetails }: DocumentCardProps) {
         </div>
       </CardContent>
       <CardFooter className="flex items-center justify-between border-t pt-3">
-        <Badge variant={statusVariants[document.status]} className="gap-1">
-          {STATUS_LABELS[document.status]}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-1">
+          <Badge variant={statusVariants[document.status]} className="gap-1">
+            {STATUS_LABELS[document.status]}
+          </Badge>
+          <ProcessingStatusBadge status={document.processingStatus} showLabel={false} />
+        </div>
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="icon" onClick={() => onViewDetails?.(document)} aria-label="View details">
             <Eye className="h-4 w-4" />

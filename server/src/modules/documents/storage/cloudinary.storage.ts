@@ -7,6 +7,8 @@ import type {
   DeleteOptions,
   SecureUrlOptions,
   FileMetadata,
+  RetrieveOptions,
+  RetrievedFile,
 } from './storage.interface';
 import { AppError } from '../../../shared/errors/AppError';
 
@@ -114,6 +116,87 @@ export class CloudinaryStorage implements IStorageProvider {
     } catch (error) {
       if (error instanceof AppError) throw error;
       throw new AppError('STORAGE_METADATA_FAILED', 'Failed to retrieve file metadata', 500);
+    }
+  }
+
+  async retrieve(options: RetrieveOptions): Promise<RetrievedFile> {
+    // Signed, short-lived URL; the URL and Cloudinary credentials are never returned to callers.
+    const url = await this.getSecureUrl({
+      publicId: options.publicId,
+      resourceType: options.resourceType,
+      expiresIn: 300,
+    });
+
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(url);
+    } catch {
+      throw new AppError('STORAGE_RETRIEVE_FAILED', 'Invalid storage URL', 502);
+    }
+
+    // Defence in depth: only ever download from Cloudinary's HTTPS CDN.
+    if (parsedUrl.protocol !== 'https:' || !parsedUrl.hostname.endsWith('.cloudinary.com')) {
+      throw new AppError('STORAGE_RETRIEVE_FAILED', 'Refusing to download from an untrusted storage host', 502);
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), options.timeoutMs);
+
+    try {
+      const response = await fetch(parsedUrl.toString(), {
+        signal: controller.signal,
+        redirect: 'error',
+      });
+
+      if (!response.ok) {
+        // Do not include the URL; it is signed and must not leak into logs/responses.
+        console.error(`Cloudinary retrieval failed with HTTP ${response.status}`);
+        throw new AppError('STORAGE_FILE_UNAVAILABLE', 'The original file could not be retrieved from storage', 502);
+      }
+
+      const declaredLength = Number(response.headers.get('content-length') || 0);
+      if (Number.isFinite(declaredLength) && declaredLength > options.maxBytes) {
+        throw new AppError('EXTRACTION_FILE_TOO_LARGE', 'The original file exceeds the extraction size limit', 413);
+      }
+
+      const chunks: Buffer[] = [];
+      let total = 0;
+
+      if (response.body) {
+        const reader = response.body.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > options.maxBytes) {
+            await reader.cancel();
+            throw new AppError('EXTRACTION_FILE_TOO_LARGE', 'The original file exceeds the extraction size limit', 413);
+          }
+          chunks.push(Buffer.from(value));
+        }
+      } else {
+        const buffer = Buffer.from(await response.arrayBuffer());
+        total = buffer.byteLength;
+        if (total > options.maxBytes) {
+          throw new AppError('EXTRACTION_FILE_TOO_LARGE', 'The original file exceeds the extraction size limit', 413);
+        }
+        chunks.push(buffer);
+      }
+
+      return {
+        buffer: Buffer.concat(chunks, total),
+        bytes: total,
+        contentType: response.headers.get('content-type') || undefined,
+      };
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw new AppError('STORAGE_TIMEOUT', 'Timed out while retrieving the original file', 504);
+      }
+      console.error('Cloudinary retrieval error:', error instanceof Error ? error.message : 'Unknown error');
+      throw new AppError('STORAGE_RETRIEVE_FAILED', 'Failed to retrieve the original file from storage', 502);
+    } finally {
+      clearTimeout(timeout);
     }
   }
 

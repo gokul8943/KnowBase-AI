@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useWorkspace } from '../../../context/WorkspaceContext';
 import { documentApi } from '../api/documentApi';
-import type { ListDocumentsParams } from '../types/document';
+import type { ExtractedContentParams, ListDocumentsParams } from '../types/document';
 
 export function useDocuments(params: ListDocumentsParams = {}) {
   const { activeWorkspace } = useWorkspace();
@@ -12,6 +12,8 @@ export function useDocuments(params: ListDocumentsParams = {}) {
     queryFn: () => documentApi.list(workspaceId!, params),
     enabled: !!workspaceId,
     staleTime: 30000,
+    refetchInterval: (query) =>
+      query.state.data?.documents.some((item) => item.processingStatus === 'PROCESSING') ? 3000 : false,
   });
 }
 
@@ -93,5 +95,59 @@ export function useDocumentPreview(documentId: string) {
     queryFn: () => documentApi.preview(documentId),
     enabled: !!documentId,
     staleTime: 300000,
+  });
+}
+
+/** Polls only while a job is actively processing; static statuses are cached. */
+export function useProcessingStatus(documentId: string) {
+  return useQuery({
+    queryKey: ['documentProcessingStatus', documentId],
+    queryFn: () => documentApi.getProcessingStatus(documentId),
+    enabled: !!documentId,
+    staleTime: 1000,
+    refetchInterval: (query) => (query.state.data?.processingStatus === 'PROCESSING' ? 2000 : false),
+  });
+}
+
+export function useExtractedContent(
+  documentId: string,
+  params: ExtractedContentParams = {},
+  enabled = true
+) {
+  return useQuery({
+    queryKey: ['documentExtractedContent', documentId, params],
+    queryFn: () => documentApi.getExtractedContent(documentId, params),
+    enabled: !!documentId && enabled,
+    staleTime: 60000,
+  });
+}
+
+export function useProcessDocument() {
+  const queryClient = useQueryClient();
+  const { activeWorkspace } = useWorkspace();
+  const workspaceId = activeWorkspace?.id;
+
+  return useMutation({
+    mutationFn: (documentId: string) => documentApi.process(documentId),
+    onSuccess: (_, documentId) => {
+      queryClient.invalidateQueries({ queryKey: ['documentProcessingStatus', documentId] });
+      queryClient.invalidateQueries({ queryKey: ['document', documentId] });
+      queryClient.invalidateQueries({ queryKey: ['documents', workspaceId] });
+    },
+  });
+}
+
+export function useRetryProcessing() {
+  const queryClient = useQueryClient();
+  const { activeWorkspace } = useWorkspace();
+  const workspaceId = activeWorkspace?.id;
+
+  return useMutation({
+    mutationFn: (documentId: string) => documentApi.retryProcessing(documentId),
+    onSuccess: (_, documentId) => {
+      queryClient.invalidateQueries({ queryKey: ['documentProcessingStatus', documentId] });
+      queryClient.invalidateQueries({ queryKey: ['document', documentId] });
+      queryClient.invalidateQueries({ queryKey: ['documents', workspaceId] });
+    },
   });
 }

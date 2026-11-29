@@ -7,6 +7,9 @@ import type {
   UploadResponse,
   DownloadResponse,
   PreviewResponse,
+  ProcessingStatusResponse,
+  ExtractedContentParams,
+  ExtractedContentResponse,
 } from '../types/document';
 
 export const documentApi = {
@@ -72,6 +75,40 @@ export const documentApi = {
 
   async getStats(workspaceId: string): Promise<DocumentStatsResponse> {
     const response = await api.client.get<{ success: boolean; data: DocumentStatsResponse }>(`/workspaces/${workspaceId}/documents/stats`);
+    return response.data.data;
+  },
+
+  /** Phase 4: server-side text extraction. Signed storage URLs never reach the client. */
+  async process(documentId: string): Promise<ProcessingStatusResponse> {
+    const response = await api.client.post<{ success: boolean; data: ProcessingStatusResponse }>(
+      `/documents/${documentId}/process`
+    );
+    return response.data.data;
+  },
+
+  async retryProcessing(documentId: string): Promise<ProcessingStatusResponse> {
+    const response = await api.client.post<{ success: boolean; data: ProcessingStatusResponse }>(
+      `/documents/${documentId}/retry-processing`
+    );
+    return response.data.data;
+  },
+
+  async getProcessingStatus(documentId: string): Promise<ProcessingStatusResponse> {
+    const response = await api.client.get<{ success: boolean; data: ProcessingStatusResponse }>(
+      `/documents/${documentId}/processing-status`
+    );
+    return response.data.data;
+  },
+
+  async getExtractedContent(documentId: string, params: ExtractedContentParams = {}): Promise<ExtractedContentResponse> {
+    const searchParams = new URLSearchParams();
+    if (params.offset !== undefined) searchParams.set('offset', params.offset.toString());
+    if (params.limit !== undefined) searchParams.set('limit', params.limit.toString());
+
+    const query = searchParams.toString();
+    const response = await api.client.get<{ success: boolean; data: ExtractedContentResponse }>(
+      `/documents/${documentId}/extracted-content${query ? `?${query}` : ''}`
+    );
     return response.data.data;
   },
 };

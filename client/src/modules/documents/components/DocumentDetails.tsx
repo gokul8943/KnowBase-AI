@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { format } from 'date-fns';
-import { X, Download, Eye, Trash2, Edit2, Copy, FileText, Table as TableIcon, Shield, User } from 'lucide-react';
+import { X, Download, Eye, Trash2, Edit2, Copy, FileText, Table as TableIcon, Shield, User, Play, RefreshCw, Loader2, AlertTriangle } from 'lucide-react';
 import { Button } from '../../../components/ui/button';
 import { Card, CardContent } from '../../../components/ui/card';
 import { Badge } from '../../../components/ui/badge';
@@ -8,11 +8,12 @@ import { Label } from '../../../components/ui/label';
 import { Input } from '../../../components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../../components/ui/dialog';
 import { Separator } from '../../../components/ui/separator';
-import { useDeleteDocument } from '../hooks/useDocuments';
-import { useUpdateDocument } from '../hooks/useDocuments';
+import { useDeleteDocument, useUpdateDocument, useProcessingStatus, useProcessDocument, useRetryProcessing } from '../hooks/useDocuments';
 import { documentApi } from '../api/documentApi';
+import { ProcessingStatusBadge } from './ProcessingStatusBadge';
+import { ExtractedContentPreview } from './ExtractedContentPreview';
 import type { DocumentResponse } from '../types/document';
-import { STATUS_LABELS, FILE_TYPE_LABELS, formatFileSize } from '../types/document';
+import { STATUS_LABELS, FILE_TYPE_LABELS, formatFileSize, canRetryProcessing } from '../types/document';
 
 const STATUS_VARIANTS = {
   PENDING: 'warning' as const,
@@ -35,8 +36,22 @@ interface DocumentDetailsProps {
 export function DocumentDetails({ document, isOpen, onClose, onRefresh, userRole, currentUserId }: DocumentDetailsProps) {
   const deleteMutation = useDeleteDocument();
   const updateMutation = useUpdateDocument();
+  const processMutation = useProcessDocument();
+  const retryMutation = useRetryProcessing();
+  const statusQuery = useProcessingStatus(document?.id ?? '');
+  const processingStatus = statusQuery.data?.processingStatus ?? document?.processingStatus ?? 'NOT_STARTED';
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState('');
+
+  const handleProcess = () => {
+    if (!document) return;
+    processMutation.mutate(document.id, { onSuccess: () => onRefresh() });
+  };
+
+  const handleRetry = () => {
+    if (!document) return;
+    retryMutation.mutate(document.id, { onSuccess: () => onRefresh() });
+  };
 
   const canDelete = userRole === 'OWNER' || userRole === 'ADMIN' || document?.uploadedById === currentUserId;
   const canEdit = userRole === 'OWNER' || userRole === 'ADMIN' || document?.uploadedById === currentUserId;
@@ -167,10 +182,34 @@ export function DocumentDetails({ document, isOpen, onClose, onRefresh, userRole
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1">
-                <Label className="text-muted-foreground text-sm">Status</Label>
+                <Label className="text-muted-foreground text-sm">Upload Status</Label>
                 <Badge variant={STATUS_VARIANTS[document.status]}>
                   {STATUS_LABELS[document.status]}
                 </Badge>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-muted-foreground text-sm">Text Processing</Label>
+                <div className="flex items-center gap-2">
+                  <ProcessingStatusBadge status={processingStatus} className="gap-1" />
+                  {statusQuery.isFetching && processingStatus === 'PROCESSING' && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#3157D5]" aria-label="Checking status" />
+                  )}
+                </div>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-muted-foreground text-sm">Extraction Method</Label>
+                <p className="font-mono text-sm">{statusQuery.data?.extractionMethod ?? document.extractionMethod ?? '—'}</p>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-muted-foreground text-sm">Extracted Text</Label>
+                <p>
+                  {(statusQuery.data?.extractedTextLength ?? document.extractedTextLength) != null
+                    ? `${(statusQuery.data?.extractedTextLength ?? document.extractedTextLength)!.toLocaleString()} chars`
+                    : '—'}
+                  {(statusQuery.data?.extractedWordCount ?? document.extractedWordCount) != null && (
+                    ` · ${(statusQuery.data?.extractedWordCount ?? document.extractedWordCount)!.toLocaleString()} words`
+                  )}
+                </p>
               </div>
               <div className="space-y-1">
                 <Label className="text-muted-foreground text-sm">Uploaded By</Label>
@@ -197,7 +236,34 @@ export function DocumentDetails({ document, isOpen, onClose, onRefresh, userRole
 
             {document.errorMessage && (
               <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive text-sm">
-                <strong>Error:</strong> {document.errorMessage}
+                <strong>Upload error:</strong> {document.errorMessage}
+              </div>
+            )}
+
+            {(processingStatus === 'FAILED' || processingStatus === 'REQUIRES_OCR') && statusQuery.data?.extractionError && (
+              <div className="flex gap-2 p-3 bg-warning-light border border-warning/20 rounded-lg text-warning text-sm">
+                <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-0.5" />
+                <div>
+                  <strong>{processingStatus === 'REQUIRES_OCR' ? 'OCR required:' : 'Processing failed:'}</strong>{' '}
+                  {statusQuery.data.extractionError}
+                  {processingStatus === 'REQUIRES_OCR' && (
+                    <span className="block mt-1 text-xs">Upload a text-based version, or retry after enabling OCR in a later phase.</span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {processingStatus === 'PROCESSING' && (
+              <div className="flex items-center gap-2 p-3 rounded-lg bg-[#3157D5]/10 text-[#3157D5] text-sm">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Extracting text in the background. This dialog updates automatically.
+              </div>
+            )}
+
+            {(processingStatus === 'COMPLETED' || (statusQuery.data?.extractedTextLength ?? 0) > 0) && (
+              <div className="space-y-2">
+                <Separator />
+                <ExtractedContentPreview documentId={document.id} enabled />
               </div>
             )}
 
@@ -212,6 +278,27 @@ export function DocumentDetails({ document, isOpen, onClose, onRefresh, userRole
                 <Download className="h-4 w-4" />
                 Download
               </Button>
+              {document.status === 'UPLOADED' && processingStatus === 'NOT_STARTED' && (
+                <Button
+                  onClick={handleProcess}
+                  disabled={processMutation.isPending || retryMutation.isPending}
+                  className="gap-2 bg-[#3157D5] text-white hover:bg-[#2848B4]"
+                >
+                  {processMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+                  Process text
+                </Button>
+              )}
+              {document.status === 'UPLOADED' && canRetryProcessing(processingStatus) && (
+                <Button
+                  variant="outline"
+                  onClick={handleRetry}
+                  disabled={processMutation.isPending || retryMutation.isPending}
+                  className="gap-2 border-[#3157D5] text-[#3157D5]"
+                >
+                  {retryMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                  Retry processing
+                </Button>
+              )}
               {canEdit && (
                 <Button variant="outline" onClick={() => { setEditName(document.name); setIsEditing(true); }} className="gap-2">
                   <Edit2 className="h-4 w-4" />

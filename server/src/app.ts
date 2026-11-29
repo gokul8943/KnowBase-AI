@@ -348,6 +348,89 @@ const swaggerOptions = {
             },
           },
         },
+        ProcessingStatus: {
+          type: 'object',
+          properties: {
+            documentId: { type: 'string' },
+            processingStatus: {
+              type: 'string',
+              enum: ['NOT_STARTED', 'PROCESSING', 'COMPLETED', 'FAILED', 'REQUIRES_OCR'],
+            },
+            extractionStatus: {
+              type: 'string',
+              enum: ['NOT_STARTED', 'EXTRACTING', 'COMPLETED', 'FAILED', 'REQUIRES_OCR'],
+            },
+            extractedTextLength: { type: 'integer', nullable: true },
+            extractedWordCount: { type: 'integer', nullable: true },
+            extractionMethod: { type: 'string', nullable: true },
+            extractionError: { type: 'string', nullable: true },
+            processingStartedAt: { type: 'string', format: 'date-time', nullable: true },
+            processingCompletedAt: { type: 'string', format: 'date-time', nullable: true },
+          },
+        },
+        ExtractedContent: {
+          type: 'object',
+          properties: {
+            documentId: { type: 'string' },
+            content: { type: 'string' },
+            totalLength: { type: 'integer' },
+            offset: { type: 'integer' },
+            limit: { type: 'integer' },
+            hasMore: { type: 'boolean' },
+            nextOffset: { type: 'integer', nullable: true },
+            processingStatus: {
+              type: 'string',
+              enum: ['NOT_STARTED', 'PROCESSING', 'COMPLETED', 'FAILED', 'REQUIRES_OCR'],
+            },
+            extractedWordCount: { type: 'integer', nullable: true },
+            pages: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  pageNumber: { type: 'integer' },
+                  startOffset: { type: 'integer' },
+                  endOffset: { type: 'integer' },
+                },
+              },
+            },
+          },
+        },
+      },
+      parameters: {
+        DocumentIdParam: {
+          in: 'path',
+          name: 'documentId',
+          required: true,
+          schema: { type: 'string' },
+          description: 'Document ID',
+        },
+      },
+      responses: {
+        ValidationError: {
+          description: 'Invalid request parameters',
+          content: {
+            'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } },
+          },
+        },
+        Unauthorized: {
+          description: 'Authentication required',
+          content: {
+            'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } },
+          },
+        },
+        Forbidden: {
+          description: 'Not a member of the document organization/workspace',
+          content: {
+            'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } },
+          },
+        },
+        NotFound: {
+          description: 'Document not found',
+          content: {
+            'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } },
+          },
+        },
       },
     },
     security: [{ bearerAuth: [] }],
@@ -357,6 +440,7 @@ const swaggerOptions = {
       { name: 'Workspaces', description: 'Workspace management endpoints' },
       { name: 'Members', description: 'Organization member management endpoints' },
       { name: 'Invitations', description: 'Invitation management endpoints' },
+      { name: 'Document Processing', description: 'Text extraction, status and extracted content endpoints' },
       { name: 'Health', description: 'Health check endpoints' },
     ],
   },

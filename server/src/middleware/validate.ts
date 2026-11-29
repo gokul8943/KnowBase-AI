@@ -22,7 +22,8 @@ export const validate =
           if (!details[path]) details[path] = [];
           details[path].push(e.message);
         });
-        throw new ValidationError('Validation failed', details);
+        next(new ValidationError('Validation failed', details));
+        return;
       }
       next(err);
     }

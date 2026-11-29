@@ -11,12 +11,13 @@ import {
 } from '../../../components/ui/table';
 import { Badge } from '../../../components/ui/badge';
 import { Button } from '../../../components/ui/button';
-import { MoreHorizontal, Download, Eye, Trash2, FileText, Table as TableIcon } from 'lucide-react';
+import { MoreHorizontal, Download, Eye, Trash2, FileText, Table as TableIcon, Play, RefreshCw } from 'lucide-react';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '../../../components/ui/dropdown-menu';
-import { useDeleteDocument } from '../hooks/useDocuments';
+import { useDeleteDocument, useProcessDocument, useRetryProcessing } from '../hooks/useDocuments';
 import { documentApi } from '../api/documentApi';
+import { ProcessingStatusBadge } from './ProcessingStatusBadge';
 import type { DocumentResponse, DocumentStatus } from '../types/document';
-import { STATUS_LABELS, FILE_TYPE_LABELS } from '../types/document';
+import { STATUS_LABELS, FILE_TYPE_LABELS, canRetryProcessing } from '../types/document';
 
 const statusVariants: Record<DocumentStatus, 'default' | 'secondary' | 'success' | 'warning' | 'destructive' | 'info'> = {
   PENDING: 'warning',
@@ -34,6 +35,16 @@ interface DocumentTableProps {
 
 export const DocumentTable = forwardRef<HTMLTableElement, DocumentTableProps>(({ documents, onViewDetails }, ref) => {
   const deleteMutation = useDeleteDocument();
+  const processMutation = useProcessDocument();
+  const retryMutation = useRetryProcessing();
+
+  const handleProcess = (document: DocumentResponse) => {
+    if (document.status === 'UPLOADED') processMutation.mutate(document.id);
+  };
+
+  const handleRetry = (document: DocumentResponse) => {
+    if (document.status === 'UPLOADED') retryMutation.mutate(document.id);
+  };
 
   const handleDownload = async (document: DocumentResponse) => {
     const data = await documentApi.download(document.id);
@@ -88,6 +99,7 @@ export const DocumentTable = forwardRef<HTMLTableElement, DocumentTableProps>(({
             <TableHead className="hidden lg:table-cell w-32">Uploaded By</TableHead>
             <TableHead className="hidden md:table-cell w-24">Date</TableHead>
             <TableHead className="w-24">Status</TableHead>
+            <TableHead className="hidden sm:table-cell w-36">Processing</TableHead>
             <TableHead className="w-12">Actions</TableHead>
           </TableRow>
         </TableHeader>
@@ -119,6 +131,12 @@ export const DocumentTable = forwardRef<HTMLTableElement, DocumentTableProps>(({
                   {STATUS_LABELS[document.status]}
                 </Badge>
               </TableCell>
+              <TableCell className="hidden sm:table-cell">
+                <ProcessingStatusBadge
+                  status={document.processingStatus}
+                  className="gap-1 whitespace-nowrap"
+                />
+              </TableCell>
               <TableCell>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -139,6 +157,26 @@ export const DocumentTable = forwardRef<HTMLTableElement, DocumentTableProps>(({
                       <Download className="h-4 w-4" />
                       Download
                     </DropdownMenuItem>
+                    {document.status === 'UPLOADED' && document.processingStatus === 'NOT_STARTED' && (
+                      <DropdownMenuItem
+                        onClick={() => handleProcess(document)}
+                        className="flex items-center gap-2 text-[#3157D5]"
+                        disabled={processMutation.isPending || retryMutation.isPending}
+                      >
+                        <Play className="h-4 w-4" />
+                        Process text
+                      </DropdownMenuItem>
+                    )}
+                    {document.status === 'UPLOADED' && canRetryProcessing(document.processingStatus) && (
+                      <DropdownMenuItem
+                        onClick={() => handleRetry(document)}
+                        className="flex items-center gap-2 text-[#3157D5]"
+                        disabled={processMutation.isPending || retryMutation.isPending}
+                      >
+                        <RefreshCw className="h-4 w-4" />
+                        Retry processing
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
                       onClick={() => handleDelete(document)}

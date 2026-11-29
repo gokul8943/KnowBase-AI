@@ -1,4 +1,4 @@
-import type { Document, DocumentStatus } from '@prisma/client';
+import type { Document, DocumentStatus, ExtractionStatus, ProcessingStatus } from '@prisma/client';
 
 /** JSON-safe shape returned by the API. Prisma `BigInt` fields are strings. */
 export interface DocumentResponse {
@@ -17,6 +17,16 @@ export interface DocumentResponse {
   checksum: string;
   status: DocumentStatus;
   errorMessage: string | null;
+  // Phase 4 processing fields; upload `status` above remains independent.
+  processingStatus: ProcessingStatus;
+  extractionStatus: ExtractionStatus;
+  extractedTextLength: number | null;
+  extractedWordCount: number | null;
+  extractionMethod: string | null;
+  extractionError: string | null;
+  processingStartedAt: Date | null;
+  processedAt: Date | null;
+  processingCompletedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;

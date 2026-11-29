@@ -5,6 +5,7 @@ import { workspaceRoutes } from '../modules/workspaces/workspace.routes';
 import { invitationRoutes } from '../modules/invitations/invitation.routes';
 import { memberRoutes } from '../modules/members/member.routes';
 import { documentRoutes } from '../modules/documents/routes/document.routes';
+import { documentProcessingRoutes } from '../modules/document-processing/document-processing.routes';
 import { healthRoutes } from './health.routes';
 
 const router = Router();
@@ -14,6 +15,7 @@ router.use('/organizations', organizationRoutes);
 router.use('/workspaces', workspaceRoutes);
 router.use('/invitations', invitationRoutes);
 router.use('/members', memberRoutes);
+router.use('/documents', documentProcessingRoutes);
 router.use('/documents', documentRoutes);
 router.use('/health', healthRoutes);
 

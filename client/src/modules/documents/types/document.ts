@@ -1,5 +1,9 @@
 export type DocumentStatus = 'PENDING' | 'UPLOADING' | 'UPLOADED' | 'FAILED' | 'DELETING' | 'DELETED';
 
+/** Phase 4: text-extraction status is separate from the upload status above. */
+export type ProcessingStatus = 'NOT_STARTED' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'REQUIRES_OCR';
+export type ExtractionStatus = 'NOT_STARTED' | 'EXTRACTING' | 'COMPLETED' | 'FAILED' | 'REQUIRES_OCR';
+
 export type UploadStatus = 'pending' | 'uploading' | 'success' | 'error';
 
 export interface FileWithProgress {
@@ -26,6 +30,15 @@ export interface DocumentResponse {
   checksum: string;
   status: DocumentStatus;
   errorMessage: string | null;
+  processingStatus: ProcessingStatus;
+  extractionStatus: ExtractionStatus;
+  extractedTextLength: number | null;
+  extractedWordCount: number | null;
+  extractionMethod: string | null;
+  extractionError: string | null;
+  processingStartedAt: string | null;
+  processedAt: string | null;
+  processingCompletedAt: string | null;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
@@ -88,6 +101,42 @@ export interface PreviewResponse {
   size: string;
 }
 
+export interface ProcessingStatusResponse {
+  documentId: string;
+  processingStatus: ProcessingStatus;
+  extractionStatus: ExtractionStatus;
+  extractedTextLength: number | null;
+  extractedWordCount: number | null;
+  processingStartedAt: string | null;
+  processingCompletedAt: string | null;
+  extractionError: string | null;
+  extractionMethod: string | null;
+}
+
+export interface ExtractedContentParams {
+  offset?: number;
+  limit?: number;
+}
+
+export interface PageOffset {
+  pageNumber: number;
+  startOffset: number;
+  endOffset: number;
+}
+
+export interface ExtractedContentResponse {
+  documentId: string;
+  content: string;
+  totalLength: number;
+  offset: number;
+  limit: number;
+  hasMore: boolean;
+  nextOffset: number | null;
+  processingStatus: ProcessingStatus;
+  extractedWordCount: number | null;
+  pages?: PageOffset[];
+}
+
 export const SUPPORTED_EXTENSIONS = ['pdf', 'docx', 'txt', 'md', 'csv'] as const;
 export type SupportedExtension = (typeof SUPPORTED_EXTENSIONS)[number];
 
@@ -124,6 +173,26 @@ export const STATUS_VARIANTS: Record<DocumentStatus, 'default' | 'secondary' | '
   DELETING: 'warning',
   DELETED: 'secondary',
 };
+
+export const PROCESSING_STATUS_LABELS: Record<ProcessingStatus, string> = {
+  NOT_STARTED: 'Not processed',
+  PROCESSING: 'Processing',
+  COMPLETED: 'Text ready',
+  FAILED: 'Processing failed',
+  REQUIRES_OCR: 'OCR required',
+};
+
+export const PROCESSING_STATUS_VARIANTS: Record<ProcessingStatus, 'default' | 'secondary' | 'success' | 'warning' | 'destructive' | 'info'> = {
+  NOT_STARTED: 'secondary',
+  PROCESSING: 'info',
+  COMPLETED: 'success',
+  FAILED: 'destructive',
+  REQUIRES_OCR: 'warning',
+};
+
+export function canRetryProcessing(status: ProcessingStatus): boolean {
+  return status === 'FAILED' || status === 'REQUIRES_OCR';
+}
 
 export function formatFileSize(bytes: bigint): string {
   const size = Number(bytes);

@@ -126,6 +126,21 @@ model Document {
   checksum              String
   status                DocumentStatus  @default(PENDING)
   errorMessage          String?
+
+  // Phase 4: text extraction and processing. Upload `status` above is kept separate.
+  processingStatus      ProcessingStatus      @default(NOT_STARTED)
+  extractionStatus      ExtractionStatus      @default(NOT_STARTED)
+  extractedText         String?
+  extractedTextLength   Int?
+  extractedWordCount    Int?
+  extractionMethod      String?
+  extractionError       String?
+  // Small structural metadata only (for example PDF page offsets); never extracted text.
+  extractionMetadata    Json?
+  processingStartedAt   DateTime?
+  processedAt           DateTime?
+  processingCompletedAt DateTime?
+
   createdAt             DateTime        @default(now())
   updatedAt             DateTime        @updatedAt
   deletedAt             DateTime?
@@ -136,6 +151,9 @@ model Document {
   @@index([uploadedById])
   @@index([status])
   @@index([createdAt])
+  @@index([processingStatus])
+  @@index([extractionStatus])
+  @@index([workspaceId, processingStatus])
   @@map("documents")
 }
 
@@ -152,4 +170,20 @@ enum DocumentStatus {
   FAILED
   DELETING
   DELETED
+}
+
+enum ProcessingStatus {
+  NOT_STARTED
+  PROCESSING
+  COMPLETED
+  FAILED
+  REQUIRES_OCR
+}
+
+enum ExtractionStatus {
+  NOT_STARTED
+  EXTRACTING
+  COMPLETED
+  FAILED
+  REQUIRES_OCR
 }

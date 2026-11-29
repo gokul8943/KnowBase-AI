@@ -9,32 +9,32 @@ const router = Router();
 router.use(authMiddleware);
 
 router.get(
-  '/documents/:documentId',
+  '/:documentId',
   validate(documentIdParamSchema),
   documentController.get
 );
 
 router.get(
-  '/documents/:documentId/download',
+  '/:documentId/download',
   validate(documentIdParamSchema),
   documentController.download
 );
 
 router.get(
-  '/documents/:documentId/preview',
+  '/:documentId/preview',
   validate(documentIdParamSchema),
   documentController.preview
 );
 
 router.patch(
-  '/documents/:documentId',
+  '/:documentId',
   validate(documentIdParamSchema),
   validate(updateDocumentSchema),
   documentController.update
 );
 
 router.delete(
-  '/documents/:documentId',
+  '/:documentId',
   validate(documentIdParamSchema),
   documentController.delete
 );

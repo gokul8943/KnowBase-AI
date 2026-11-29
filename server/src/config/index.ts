@@ -53,6 +53,16 @@ export const config = {
     maxFileSizeMb: parseInt(process.env.MAX_FILE_SIZE_MB || '20', 10),
     maxFilesPerUpload: parseInt(process.env.MAX_FILES_PER_UPLOAD || '5', 10),
   },
+
+  processing: {
+    // Extraction limits are independent of upload limits so they can be tuned separately.
+    maxFileSizeMb: parseInt(process.env.MAX_EXTRACTION_FILE_SIZE_MB || process.env.MAX_FILE_SIZE_MB || '20', 10),
+    maxExtractedTextLength: parseInt(process.env.MAX_EXTRACTED_TEXT_LENGTH || '5000000', 10),
+    timeoutMs: parseInt(process.env.DOCUMENT_PROCESSING_TIMEOUT_MS || '120000', 10),
+    minExtractedTextLength: parseInt(process.env.MIN_EXTRACTED_TEXT_LENGTH || '10', 10),
+    minPdfTextCharsPerPage: parseInt(process.env.MIN_PDF_TEXT_CHARS_PER_PAGE || '10', 10),
+    extractedContentMaxChars: parseInt(process.env.EXTRACTED_CONTENT_MAX_CHARS || '100000', 10),
+  },
 };
 
 export const validateConfig = (): void => {
@@ -78,5 +88,25 @@ export const validateConfig = (): void => {
 
   if (config.upload.maxFilesPerUpload < 1 || config.upload.maxFilesPerUpload > 20) {
     throw new Error('MAX_FILES_PER_UPLOAD must be between 1 and 20');
+  }
+
+  const { processing } = config;
+  if (!Number.isInteger(processing.maxFileSizeMb) || processing.maxFileSizeMb < 1 || processing.maxFileSizeMb > 100) {
+    throw new Error('MAX_EXTRACTION_FILE_SIZE_MB must be between 1 and 100');
+  }
+  if (!Number.isInteger(processing.maxExtractedTextLength) || processing.maxExtractedTextLength < 100 || processing.maxExtractedTextLength > 50000000) {
+    throw new Error('MAX_EXTRACTED_TEXT_LENGTH must be between 100 and 50000000');
+  }
+  if (!Number.isInteger(processing.timeoutMs) || processing.timeoutMs < 1000 || processing.timeoutMs > 600000) {
+    throw new Error('DOCUMENT_PROCESSING_TIMEOUT_MS must be between 1000 and 600000');
+  }
+  if (!Number.isInteger(processing.minExtractedTextLength) || processing.minExtractedTextLength < 0 || processing.minExtractedTextLength > 1000) {
+    throw new Error('MIN_EXTRACTED_TEXT_LENGTH must be between 0 and 1000');
+  }
+  if (!Number.isInteger(processing.minPdfTextCharsPerPage) || processing.minPdfTextCharsPerPage < 0 || processing.minPdfTextCharsPerPage > 1000) {
+    throw new Error('MIN_PDF_TEXT_CHARS_PER_PAGE must be between 0 and 1000');
+  }
+  if (!Number.isInteger(processing.extractedContentMaxChars) || processing.extractedContentMaxChars < 1000 || processing.extractedContentMaxChars > 1000000) {
+    throw new Error('EXTRACTED_CONTENT_MAX_CHARS must be between 1000 and 1000000');
   }
 };
