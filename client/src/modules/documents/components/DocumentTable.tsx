@@ -16,6 +16,7 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuIte
 import { useDeleteDocument, useProcessDocument, useRetryProcessing } from '../hooks/useDocuments';
 import { documentApi } from '../api/documentApi';
 import { ProcessingStatusBadge } from './ProcessingStatusBadge';
+import { ChunkingStatusBadge } from './ChunkingStatusBadge';
 import type { DocumentResponse, DocumentStatus } from '../types/document';
 import { STATUS_LABELS, FILE_TYPE_LABELS, canRetryProcessing } from '../types/document';
 
@@ -132,10 +133,16 @@ export const DocumentTable = forwardRef<HTMLTableElement, DocumentTableProps>(({
                 </Badge>
               </TableCell>
               <TableCell className="hidden sm:table-cell">
-                <ProcessingStatusBadge
-                  status={document.processingStatus}
-                  className="gap-1 whitespace-nowrap"
-                />
+                <div className="flex flex-wrap items-center gap-1">
+                  <ProcessingStatusBadge
+                    status={document.processingStatus}
+                    className="gap-1 whitespace-nowrap"
+                  />
+                  <ChunkingStatusBadge status={document.chunkingStatus} showLabel={false} />
+                  {document.chunkCount != null && (
+                    <span className="text-[11px] text-muted-foreground">{document.chunkCount} chunks</span>
+                  )}
+                </div>
               </TableCell>
               <TableCell>
                 <DropdownMenu>

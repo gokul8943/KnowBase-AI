@@ -10,6 +10,10 @@ import type {
   ProcessingStatusResponse,
   ExtractedContentParams,
   ExtractedContentResponse,
+  ChunkingStatusResponse,
+  ChunkListParams,
+  ChunkListResponse,
+  DocumentChunk,
 } from '../types/document';
 
 export const documentApi = {
@@ -108,6 +112,52 @@ export const documentApi = {
     const query = searchParams.toString();
     const response = await api.client.get<{ success: boolean; data: ExtractedContentResponse }>(
       `/documents/${documentId}/extracted-content${query ? `?${query}` : ''}`
+    );
+    return response.data.data;
+  },
+
+  /** Phase 5: section-aware character-based chunking. */
+  async chunk(documentId: string): Promise<ChunkingStatusResponse> {
+    const response = await api.client.post<{ success: boolean; data: ChunkingStatusResponse }>(
+      `/documents/${documentId}/chunk`
+    );
+    return response.data.data;
+  },
+
+  async retryChunking(documentId: string): Promise<ChunkingStatusResponse> {
+    const response = await api.client.post<{ success: boolean; data: ChunkingStatusResponse }>(
+      `/documents/${documentId}/retry-chunking`
+    );
+    return response.data.data;
+  },
+
+  async getChunkingStatus(documentId: string): Promise<ChunkingStatusResponse> {
+    const response = await api.client.get<{ success: boolean; data: ChunkingStatusResponse }>(
+      `/documents/${documentId}/chunking-status`
+    );
+    return response.data.data;
+  },
+
+  async getChunks(documentId: string, params: ChunkListParams = {}): Promise<ChunkListResponse> {
+    const searchParams = new URLSearchParams();
+    if (params.page !== undefined) searchParams.set('page', params.page.toString());
+    if (params.limit !== undefined) searchParams.set('limit', params.limit.toString());
+    if (params.pageNumber !== undefined) searchParams.set('pageNumber', params.pageNumber.toString());
+    if (params.sectionTitle) searchParams.set('sectionTitle', params.sectionTitle);
+
+    const query = searchParams.toString();
+    const response = await api.client.get<{
+      success: boolean;
+      data: DocumentChunk[];
+      meta: { pagination: ChunkListResponse['pagination'] };
+    }>(`/documents/${documentId}/chunks${query ? `?${query}` : ''}`);
+
+    return { chunks: response.data.data, pagination: response.data.meta.pagination };
+  },
+
+  async getChunk(documentId: string, chunkId: string): Promise<DocumentChunk> {
+    const response = await api.client.get<{ success: boolean; data: DocumentChunk }>(
+      `/documents/${documentId}/chunks/${chunkId}`
     );
     return response.data.data;
   },

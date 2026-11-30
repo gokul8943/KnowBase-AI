@@ -12,6 +12,8 @@ import { useDeleteDocument, useUpdateDocument, useProcessingStatus, useProcessDo
 import { documentApi } from '../api/documentApi';
 import { ProcessingStatusBadge } from './ProcessingStatusBadge';
 import { ExtractedContentPreview } from './ExtractedContentPreview';
+import { ChunkingPanel } from './ChunkingPanel';
+import { ChunkingStatusBadge } from './ChunkingStatusBadge';
 import type { DocumentResponse } from '../types/document';
 import { STATUS_LABELS, FILE_TYPE_LABELS, formatFileSize, canRetryProcessing } from '../types/document';
 
@@ -212,6 +214,18 @@ export function DocumentDetails({ document, isOpen, onClose, onRefresh, userRole
                 </p>
               </div>
               <div className="space-y-1">
+                <Label className="text-muted-foreground text-sm">Chunking</Label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <ChunkingStatusBadge status={document.chunkingStatus} />
+                  {document.chunkCount != null && (
+                    <span className="text-sm text-muted-foreground">
+                      {document.chunkCount.toLocaleString()} chunks
+                      {document.totalChunkTokens != null && ` · ${document.totalChunkTokens.toLocaleString()} est. tokens`}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="space-y-1">
                 <Label className="text-muted-foreground text-sm">Uploaded By</Label>
                 <div className="flex items-center gap-2">
                   <User className="h-4 w-4 text-muted-foreground" />
@@ -264,6 +278,13 @@ export function DocumentDetails({ document, isOpen, onClose, onRefresh, userRole
               <div className="space-y-2">
                 <Separator />
                 <ExtractedContentPreview documentId={document.id} enabled />
+              </div>
+            )}
+
+            {processingStatus === 'COMPLETED' && (
+              <div className="space-y-2">
+                <Separator />
+                <ChunkingPanel documentId={document.id} />
               </div>
             )}
 

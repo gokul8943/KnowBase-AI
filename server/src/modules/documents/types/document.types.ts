@@ -1,4 +1,4 @@
-import type { Document, DocumentStatus, ExtractionStatus, ProcessingStatus } from '@prisma/client';
+import type { ChunkingStatus, Document, DocumentStatus, ExtractionStatus, ProcessingStatus } from '@prisma/client';
 
 /** JSON-safe shape returned by the API. Prisma `BigInt` fields are strings. */
 export interface DocumentResponse {
@@ -27,6 +27,13 @@ export interface DocumentResponse {
   processingStartedAt: Date | null;
   processedAt: Date | null;
   processingCompletedAt: Date | null;
+  // Phase 5 chunking fields; kept separate from upload/extraction statuses.
+  chunkingStatus: ChunkingStatus;
+  chunkCount: number | null;
+  totalChunkTokens: number | null;
+  chunkingStartedAt: Date | null;
+  chunkingCompletedAt: Date | null;
+  chunkingError: string | null;
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;

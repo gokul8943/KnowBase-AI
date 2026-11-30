@@ -63,6 +63,19 @@ export const config = {
     minPdfTextCharsPerPage: parseInt(process.env.MIN_PDF_TEXT_CHARS_PER_PAGE || '10', 10),
     extractedContentMaxChars: parseInt(process.env.EXTRACTED_CONTENT_MAX_CHARS || '100000', 10),
   },
+
+  // Phase 5: CHUNK_SIZE/MIN/MAX/OVERLAP are CHARACTER counts, not token counts.
+  // tokenCount is a conservative estimate used as an embedding-model safety ceiling.
+  chunking: {
+    chunkSize: parseInt(process.env.CHUNK_SIZE || '800', 10),
+    chunkOverlap: parseInt(process.env.CHUNK_OVERLAP || '150', 10),
+    minChunkSize: parseInt(process.env.MIN_CHUNK_SIZE || '100', 10),
+    maxChunkSize: parseInt(process.env.MAX_CHUNK_SIZE || '1000', 10),
+    maxEstimatedTokens: parseInt(process.env.CHUNK_MAX_TOKENS || '512', 10),
+    charsPerToken: Number(process.env.CHUNK_CHARS_PER_TOKEN || '3'),
+    maxChunksPerDocument: parseInt(process.env.MAX_CHUNKS_PER_DOCUMENT || '20000', 10),
+    timeoutMs: parseInt(process.env.DOCUMENT_CHUNKING_TIMEOUT_MS || '120000', 10),
+  },
 };
 
 export const validateConfig = (): void => {
@@ -108,5 +121,31 @@ export const validateConfig = (): void => {
   }
   if (!Number.isInteger(processing.extractedContentMaxChars) || processing.extractedContentMaxChars < 1000 || processing.extractedContentMaxChars > 1000000) {
     throw new Error('EXTRACTED_CONTENT_MAX_CHARS must be between 1000 and 1000000');
+  }
+
+  const { chunking } = config;
+  if (!Number.isInteger(chunking.chunkSize) || chunking.chunkSize < 50 || chunking.chunkSize > 8000) {
+    throw new Error('CHUNK_SIZE must be between 50 and 8000 characters');
+  }
+  if (!Number.isInteger(chunking.chunkOverlap) || chunking.chunkOverlap < 0 || chunking.chunkOverlap >= chunking.chunkSize) {
+    throw new Error('CHUNK_OVERLAP must be non-negative and smaller than CHUNK_SIZE');
+  }
+  if (!Number.isInteger(chunking.minChunkSize) || chunking.minChunkSize < 1 || chunking.minChunkSize > chunking.chunkSize) {
+    throw new Error('MIN_CHUNK_SIZE must be between 1 and CHUNK_SIZE');
+  }
+  if (!Number.isInteger(chunking.maxChunkSize) || chunking.maxChunkSize < chunking.chunkSize || chunking.maxChunkSize > 16000) {
+    throw new Error('MAX_CHUNK_SIZE must be at least CHUNK_SIZE and at most 16000 characters');
+  }
+  if (!Number.isInteger(chunking.maxEstimatedTokens) || chunking.maxEstimatedTokens < 32 || chunking.maxEstimatedTokens > 8192) {
+    throw new Error('CHUNK_MAX_TOKENS must be between 32 and 8192');
+  }
+  if (!Number.isFinite(chunking.charsPerToken) || chunking.charsPerToken < 1 || chunking.charsPerToken > 10) {
+    throw new Error('CHUNK_CHARS_PER_TOKEN must be between 1 and 10');
+  }
+  if (!Number.isInteger(chunking.maxChunksPerDocument) || chunking.maxChunksPerDocument < 1 || chunking.maxChunksPerDocument > 100000) {
+    throw new Error('MAX_CHUNKS_PER_DOCUMENT must be between 1 and 100000');
+  }
+  if (!Number.isInteger(chunking.timeoutMs) || chunking.timeoutMs < 1000 || chunking.timeoutMs > 600000) {
+    throw new Error('DOCUMENT_CHUNKING_TIMEOUT_MS must be between 1000 and 600000');
   }
 };

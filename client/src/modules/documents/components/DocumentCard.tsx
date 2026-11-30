@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuIte
 import { useDeleteDocument, useProcessDocument, useRetryProcessing } from '../hooks/useDocuments';
 import { documentApi } from '../api/documentApi';
 import { ProcessingStatusBadge } from './ProcessingStatusBadge';
+import { ChunkingStatusBadge } from './ChunkingStatusBadge';
 import type { DocumentResponse } from '../types/document';
 import { STATUS_LABELS, FILE_TYPE_LABELS, formatFileSize, canRetryProcessing } from '../types/document';
 
@@ -175,6 +176,10 @@ export function DocumentCard({ document, onViewDetails }: DocumentCardProps) {
             {STATUS_LABELS[document.status]}
           </Badge>
           <ProcessingStatusBadge status={document.processingStatus} showLabel={false} />
+          <ChunkingStatusBadge status={document.chunkingStatus} showLabel={false} />
+          {document.chunkCount != null && (
+            <span className="text-[11px] text-muted-foreground">{document.chunkCount} chunks</span>
+          )}
         </div>
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="icon" onClick={() => onViewDetails?.(document)} aria-label="View details">

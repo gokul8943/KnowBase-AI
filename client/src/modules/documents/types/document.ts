@@ -3,6 +3,8 @@ export type DocumentStatus = 'PENDING' | 'UPLOADING' | 'UPLOADED' | 'FAILED' | '
 /** Phase 4: text-extraction status is separate from the upload status above. */
 export type ProcessingStatus = 'NOT_STARTED' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'REQUIRES_OCR';
 export type ExtractionStatus = 'NOT_STARTED' | 'EXTRACTING' | 'COMPLETED' | 'FAILED' | 'REQUIRES_OCR';
+/** Phase 5: chunking status is separate from upload and extraction states. */
+export type ChunkingStatus = 'NOT_STARTED' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
 
 export type UploadStatus = 'pending' | 'uploading' | 'success' | 'error';
 
@@ -39,6 +41,12 @@ export interface DocumentResponse {
   processingStartedAt: string | null;
   processedAt: string | null;
   processingCompletedAt: string | null;
+  chunkingStatus: ChunkingStatus;
+  chunkCount: number | null;
+  totalChunkTokens: number | null;
+  chunkingStartedAt: string | null;
+  chunkingCompletedAt: string | null;
+  chunkingError: string | null;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
@@ -135,6 +143,79 @@ export interface ExtractedContentResponse {
   processingStatus: ProcessingStatus;
   extractedWordCount: number | null;
   pages?: PageOffset[];
+}
+
+export interface ChunkingStatusResponse {
+  documentId: string;
+  chunkingStatus: ChunkingStatus;
+  chunkCount: number | null;
+  totalChunkTokens: number | null;
+  chunkingStartedAt: string | null;
+  chunkingCompletedAt: string | null;
+  chunkingError: string | null;
+}
+
+export interface ChunkSourceMetadata {
+  sourceFormat: string;
+  boundaryStrategy: 'paragraph' | 'line' | 'sentence' | 'word' | 'character';
+  overlapCharacters?: number;
+  sourceRows?: { start: number; end: number };
+  columnHeaders?: string[];
+  isCodeBlock?: boolean;
+}
+
+export interface DocumentChunk {
+  id: string;
+  documentId: string;
+  organizationId: string;
+  workspaceId: string;
+  chunkIndex: number;
+  content: string;
+  tokenCount: number;
+  characterCount: number;
+  pageNumber: number | null;
+  pageStart: number | null;
+  pageEnd: number | null;
+  sectionTitle: string | null;
+  headingPath: string[];
+  metadata: ChunkSourceMetadata;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChunkListParams {
+  page?: number;
+  limit?: number;
+  pageNumber?: number;
+  sectionTitle?: string;
+}
+
+export interface ChunkListResponse {
+  chunks: DocumentChunk[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
+export const CHUNKING_STATUS_LABELS: Record<ChunkingStatus, string> = {
+  NOT_STARTED: 'Not chunked',
+  PROCESSING: 'Chunking',
+  COMPLETED: 'Chunks ready',
+  FAILED: 'Chunking failed',
+};
+
+export const CHUNKING_STATUS_VARIANTS: Record<ChunkingStatus, 'default' | 'secondary' | 'success' | 'warning' | 'destructive' | 'info'> = {
+  NOT_STARTED: 'secondary',
+  PROCESSING: 'info',
+  COMPLETED: 'success',
+  FAILED: 'destructive',
+};
+
+export function canRetryChunking(status: ChunkingStatus): boolean {
+  return status === 'FAILED';
 }
 
 export const SUPPORTED_EXTENSIONS = ['pdf', 'docx', 'txt', 'md', 'csv'] as const;

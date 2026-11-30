@@ -53,6 +53,7 @@ model Organization {
   workspaces  Workspace[]
   invitations Invitation[]
   documents   Document[]
+  chunks      DocumentChunk[]
 
   @@index([slug])
   @@map("organizations")
@@ -84,6 +85,7 @@ model Workspace {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   documents       Document[]
+  chunks          DocumentChunk[]
 
   @@index([organizationId])
   @@map("workspaces")
@@ -141,6 +143,15 @@ model Document {
   processedAt           DateTime?
   processingCompletedAt DateTime?
 
+  // Phase 5: chunking status is independent from upload and extraction statuses.
+  chunkingStatus        ChunkingStatus @default(NOT_STARTED)
+  chunkingStartedAt     DateTime?
+  chunkingCompletedAt   DateTime?
+  chunkCount            Int?
+  totalChunkTokens      Int?
+  chunkingError         String?
+  chunks                DocumentChunk[]
+
   createdAt             DateTime        @default(now())
   updatedAt             DateTime        @updatedAt
   deletedAt             DateTime?
@@ -154,7 +165,45 @@ model Document {
   @@index([processingStatus])
   @@index([extractionStatus])
   @@index([workspaceId, processingStatus])
+  @@index([chunkingStatus])
+  @@index([workspaceId, chunkingStatus])
   @@map("documents")
+}
+
+/// A retrieval-ready section of an extracted document. Phase 6 reads these rows to create embeddings.
+model DocumentChunk {
+  id             String        @id @default(cuid())
+  documentId     String
+  document       Document      @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workspaceId    String
+  workspace      Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  chunkIndex     Int
+  content        String
+  /// Provider-independent estimate; never confused with `characterCount`.
+  tokenCount     Int
+  characterCount Int
+
+  pageNumber  Int?
+  pageStart   Int?
+  pageEnd     Int?
+  sectionTitle String?
+  /// Ordered ancestor headings, for example ["Guide", "Setup", "Install"].
+  headingPath Json?
+  /// Structural details only (source format, CSV row range, overlap, strategy). Never extracted text.
+  metadata    Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([documentId, chunkIndex])
+  @@index([documentId])
+  @@index([organizationId])
+  @@index([workspaceId])
+  @@index([documentId, pageNumber])
+  @@map("document_chunks")
 }
 
 enum MemberRole {
@@ -186,4 +235,11 @@ enum ExtractionStatus {
   COMPLETED
   FAILED
   REQUIRES_OCR
+}
+
+enum ChunkingStatus {
+  NOT_STARTED
+  PROCESSING
+  COMPLETED
+  FAILED
 }

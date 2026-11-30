@@ -21,6 +21,7 @@ vi.mock('../config/prisma', () => ({
     workspace: createMockModel(),
     invitation: createMockModel(),
     document: createMockModel(),
+    documentChunk: createMockModel(),
     $connect: vi.fn(),
     $disconnect: vi.fn(),
     $transaction: vi.fn((callback) => callback(vi.mocked(vi.fn()))),

@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useWorkspace } from '../../../context/WorkspaceContext';
 import { documentApi } from '../api/documentApi';
-import type { ExtractedContentParams, ListDocumentsParams } from '../types/document';
+import type { ChunkListParams, ExtractedContentParams, ListDocumentsParams } from '../types/document';
 
 export function useDocuments(params: ListDocumentsParams = {}) {
   const { activeWorkspace } = useWorkspace();
@@ -149,5 +149,52 @@ export function useRetryProcessing() {
       queryClient.invalidateQueries({ queryKey: ['document', documentId] });
       queryClient.invalidateQueries({ queryKey: ['documents', workspaceId] });
     },
+  });
+}
+
+/** Phase 5: polls only while chunk generation is active. */
+export function useChunkingStatus(documentId: string) {
+  return useQuery({
+    queryKey: ['documentChunkingStatus', documentId],
+    queryFn: () => documentApi.getChunkingStatus(documentId),
+    enabled: !!documentId,
+    staleTime: 1000,
+    refetchInterval: (query) => (query.state.data?.chunkingStatus === 'PROCESSING' ? 2000 : false),
+  });
+}
+
+export function useDocumentChunks(documentId: string, params: ChunkListParams = {}, enabled = true) {
+  return useQuery({
+    queryKey: ['documentChunks', documentId, params],
+    queryFn: () => documentApi.getChunks(documentId, params),
+    enabled: !!documentId && enabled,
+    staleTime: 60000,
+  });
+}
+
+const invalidateChunking = (queryClient: ReturnType<typeof useQueryClient>, documentId: string, workspaceId?: string) => {
+  queryClient.invalidateQueries({ queryKey: ['documentChunkingStatus', documentId] });
+  queryClient.invalidateQueries({ queryKey: ['documentChunks', documentId] });
+  queryClient.invalidateQueries({ queryKey: ['document', documentId] });
+  queryClient.invalidateQueries({ queryKey: ['documents', workspaceId] });
+};
+
+export function useChunkDocument() {
+  const queryClient = useQueryClient();
+  const { activeWorkspace } = useWorkspace();
+
+  return useMutation({
+    mutationFn: (documentId: string) => documentApi.chunk(documentId),
+    onSuccess: (_, documentId) => invalidateChunking(queryClient, documentId, activeWorkspace?.id),
+  });
+}
+
+export function useRetryChunking() {
+  const queryClient = useQueryClient();
+  const { activeWorkspace } = useWorkspace();
+
+  return useMutation({
+    mutationFn: (documentId: string) => documentApi.retryChunking(documentId),
+    onSuccess: (_, documentId) => invalidateChunking(queryClient, documentId, activeWorkspace?.id),
   });
 }
