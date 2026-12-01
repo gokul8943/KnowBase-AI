@@ -1,4 +1,4 @@
-import type { ChunkingStatus, Document, DocumentStatus, ExtractionStatus, ProcessingStatus } from '@prisma/client';
+import type { ChunkingStatus, Document, DocumentStatus, EmbeddingStatus, ExtractionStatus, ProcessingStatus } from '@prisma/client';
 
 /** JSON-safe shape returned by the API. Prisma `BigInt` fields are strings. */
 export interface DocumentResponse {
@@ -34,6 +34,14 @@ export interface DocumentResponse {
   chunkingStartedAt: Date | null;
   chunkingCompletedAt: Date | null;
   chunkingError: string | null;
+  // Phase 6 embedding metadata (Option A: no vectors exposed/stored in API responses).
+  embeddingStatus: EmbeddingStatus;
+  embeddingModel: string | null;
+  embeddingDimensions: number | null;
+  embeddedChunkCount: number | null;
+  embeddingStartedAt: Date | null;
+  embeddingCompletedAt: Date | null;
+  embeddingError: string | null;
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;

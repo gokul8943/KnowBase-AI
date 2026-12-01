@@ -152,6 +152,16 @@ model Document {
   chunkingError         String?
   chunks                DocumentChunk[]
 
+  // Phase 6: embedding metadata/state only. Vectors are deferred to Phase 7 (Option A).
+  embeddingStatus       EmbeddingStatus @default(NOT_STARTED)
+  embeddingStartedAt    DateTime?
+  embeddingCompletedAt  DateTime?
+  embeddingModel        String?
+  embeddingDimensions   Int?
+  embeddedChunkCount    Int?
+  embeddingError        String?
+  chunkEmbeddings       DocumentChunkEmbedding[]
+
   createdAt             DateTime        @default(now())
   updatedAt             DateTime        @updatedAt
   deletedAt             DateTime?
@@ -167,6 +177,8 @@ model Document {
   @@index([workspaceId, processingStatus])
   @@index([chunkingStatus])
   @@index([workspaceId, chunkingStatus])
+  @@index([embeddingStatus])
+  @@index([workspaceId, embeddingStatus])
   @@map("documents")
 }
 
@@ -198,12 +210,41 @@ model DocumentChunk {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  embedding DocumentChunkEmbedding?
+
   @@unique([documentId, chunkIndex])
   @@index([documentId])
   @@index([organizationId])
   @@index([workspaceId])
   @@index([documentId, pageNumber])
   @@map("document_chunks")
+}
+
+/// Phase 6: embedding metadata/state per chunk. No vector is stored (Option A / Phase 7).
+model DocumentChunkEmbedding {
+  id             String        @id @default(cuid())
+  documentId     String
+  document       Document      @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  chunkId        String        @unique
+  chunk          DocumentChunk @relation(fields: [chunkId], references: [id], onDelete: Cascade)
+  organizationId String
+  workspaceId    String
+
+  chunkIndex     Int
+  model          String
+  dimensions     Int
+  status         EmbeddingStatus @default(NOT_STARTED)
+  error          String?
+  embeddedAt     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([documentId])
+  @@index([organizationId])
+  @@index([workspaceId])
+  @@index([documentId, status])
+  @@map("document_chunk_embeddings")
 }
 
 enum MemberRole {
@@ -238,6 +279,13 @@ enum ExtractionStatus {
 }
 
 enum ChunkingStatus {
+  NOT_STARTED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum EmbeddingStatus {
   NOT_STARTED
   PROCESSING
   COMPLETED

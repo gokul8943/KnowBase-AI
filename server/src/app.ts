@@ -11,9 +11,11 @@ import { apiRoutes } from './routes';
 import { errorHandler, notFoundHandler } from './shared/errors/errorHandler';
 import { validateConfig } from './config';
 import { initCloudinary } from './config/cloudinary';
+import { initGemini } from './config/gemini';
 
 validateConfig();
 initCloudinary();
+initGemini();
 
 const app = express();
 
@@ -384,6 +386,24 @@ const swaggerOptions = {
             chunkingError: { type: 'string', nullable: true },
           },
         },
+        EmbeddingStatus: {
+          type: 'object',
+          description: 'Phase 6 embedding metadata/status. Option A: no embedding vectors are stored or returned.',
+          properties: {
+            documentId: { type: 'string' },
+            embeddingStatus: {
+              type: 'string',
+              enum: ['NOT_STARTED', 'PROCESSING', 'COMPLETED', 'FAILED'],
+            },
+            embeddingModel: { type: 'string', nullable: true },
+            embeddingDimensions: { type: 'integer', nullable: true },
+            embeddedChunkCount: { type: 'integer', nullable: true },
+            totalChunks: { type: 'integer', nullable: true },
+            embeddingStartedAt: { type: 'string', format: 'date-time', nullable: true },
+            embeddingCompletedAt: { type: 'string', format: 'date-time', nullable: true },
+            embeddingError: { type: 'string', nullable: true },
+          },
+        },
         DocumentChunk: {
           type: 'object',
           properties: {
@@ -479,6 +499,7 @@ const swaggerOptions = {
       { name: 'Invitations', description: 'Invitation management endpoints' },
       { name: 'Document Processing', description: 'Text extraction, status and extracted content endpoints' },
       { name: 'Document Chunking', description: 'Character-based section-aware chunk generation and retrieval' },
+      { name: 'Embeddings', description: 'Gemini embedding generation metadata/status (Phase 6, Option A - no vector storage)' },
       { name: 'Health', description: 'Health check endpoints' },
     ],
   },

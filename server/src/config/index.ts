@@ -76,10 +76,21 @@ export const config = {
     maxChunksPerDocument: parseInt(process.env.MAX_CHUNKS_PER_DOCUMENT || '20000', 10),
     timeoutMs: parseInt(process.env.DOCUMENT_CHUNKING_TIMEOUT_MS || '120000', 10),
   },
+
+  // Phase 6: Gemini embeddings. Option A stores metadata/state only (no vectors/pgvector).
+  embeddings: {
+    geminiApiKey: process.env.GEMINI_API_KEY || '',
+    model: process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-001',
+    dimensions: parseInt(process.env.GEMINI_EMBEDDING_DIMENSIONS || '1536', 10),
+    batchSize: parseInt(process.env.EMBEDDING_BATCH_SIZE || '50', 10),
+    maxRetries: parseInt(process.env.EMBEDDING_MAX_RETRIES || '3', 10),
+    retryBaseMs: parseInt(process.env.EMBEDDING_RETRY_BASE_MS || '500', 10),
+    timeoutMs: parseInt(process.env.EMBEDDING_TIMEOUT_MS || '120000', 10),
+  },
 };
 
 export const validateConfig = (): void => {
-  const required = ['DATABASE_URL', 'JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'];
+  const required = ['DATABASE_URL', 'JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET', 'GEMINI_API_KEY'];
 
   const missing = required.filter((key) => !process.env[key]);
 
@@ -147,5 +158,25 @@ export const validateConfig = (): void => {
   }
   if (!Number.isInteger(chunking.timeoutMs) || chunking.timeoutMs < 1000 || chunking.timeoutMs > 600000) {
     throw new Error('DOCUMENT_CHUNKING_TIMEOUT_MS must be between 1000 and 600000');
+  }
+
+  const { embeddings } = config;
+  if (!embeddings.model.trim()) {
+    throw new Error('GEMINI_EMBEDDING_MODEL must be a non-empty string');
+  }
+  if (!Number.isInteger(embeddings.dimensions) || embeddings.dimensions < 128 || embeddings.dimensions > 3072) {
+    throw new Error('GEMINI_EMBEDDING_DIMENSIONS must be between 128 and 3072');
+  }
+  if (!Number.isInteger(embeddings.batchSize) || embeddings.batchSize < 1 || embeddings.batchSize > 100) {
+    throw new Error('EMBEDDING_BATCH_SIZE must be between 1 and 100');
+  }
+  if (!Number.isInteger(embeddings.maxRetries) || embeddings.maxRetries < 0 || embeddings.maxRetries > 10) {
+    throw new Error('EMBEDDING_MAX_RETRIES must be between 0 and 10');
+  }
+  if (!Number.isInteger(embeddings.retryBaseMs) || embeddings.retryBaseMs < 100 || embeddings.retryBaseMs > 60000) {
+    throw new Error('EMBEDDING_RETRY_BASE_MS must be between 100 and 60000');
+  }
+  if (!Number.isInteger(embeddings.timeoutMs) || embeddings.timeoutMs < 1000 || embeddings.timeoutMs > 600000) {
+    throw new Error('EMBEDDING_TIMEOUT_MS must be between 1000 and 600000');
   }
 };
