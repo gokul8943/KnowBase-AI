@@ -105,6 +105,22 @@ export const chunkingRepository = {
           chunkCount: input.chunks.length,
           totalChunkTokens: input.totalTokenCount,
           chunkingError: null,
+
+          // Replacing chunks invalidates all derived embedding metadata and vectors.
+          // Old chunk rows (and their cascading vector rows) were removed above.
+          embeddingStatus: 'NOT_STARTED',
+          embeddingStartedAt: null,
+          embeddingCompletedAt: null,
+          embeddingModel: null,
+          embeddingDimensions: null,
+          embeddedChunkCount: null,
+          embeddingError: null,
+          vectorStatus: 'PENDING',
+          vectorStartedAt: null,
+          vectorCompletedAt: null,
+          vectorStoredCount: 0,
+          vectorFailedCount: 0,
+          vectorError: null,
         },
       });
     });

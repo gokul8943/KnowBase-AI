@@ -26,6 +26,9 @@ export const embeddingsController = {
           embeddingModel: status.embeddingModel ?? '',
           dimensions: status.embeddingDimensions ?? 0,
           status: status.embeddingStatus,
+          vectorStatus: status.vectorStatus,
+          vectorsStored: status.vectorStoredCount ?? 0,
+          vectorsFailed: status.vectorFailedCount ?? 0,
         },
         req
       )

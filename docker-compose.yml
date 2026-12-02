@@ -2,7 +2,10 @@ version: '3.8'
 
 services:
   postgres:
-    image: postgres:16-alpine
+    # pgvector/pgvector extends the official PostgreSQL image with the `vector`
+    # extension required by Phase 7. Keep the major version aligned with any
+    # existing postgres_data volume (currently PostgreSQL 16).
+    image: pgvector/pgvector:pg16
     container_name: knowbase-postgres
     environment:
       POSTGRES_USER: ${DB_USER:-knowbase}
@@ -14,6 +17,26 @@ services:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-knowbase} -d ${DB_NAME:-knowbase}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Optional isolated database for real pgvector integration tests.
+  # Start with: docker compose --profile test up -d postgres-test
+  postgres-test:
+    image: pgvector/pgvector:pg16
+    container_name: knowbase-postgres-test
+    profiles: ["test"]
+    environment:
+      POSTGRES_USER: ${TEST_DB_USER:-knowbase}
+      POSTGRES_PASSWORD: ${TEST_DB_PASSWORD:-knowbase}
+      POSTGRES_DB: ${TEST_DB_NAME:-knowbase_test}
+    ports:
+      - "${TEST_DB_PORT:-5433}:5432"
+    volumes:
+      - postgres_test_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TEST_DB_USER:-knowbase} -d ${TEST_DB_NAME:-knowbase_test}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -33,4 +56,5 @@ services:
 
 volumes:
   postgres_data:
+  postgres_test_data:
   redis_data:

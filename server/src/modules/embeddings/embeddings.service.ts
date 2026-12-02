@@ -2,8 +2,9 @@ import { config } from '../../config';
 import { AppError, AuthorizationError, ConflictError, NotFoundError } from '../../shared/errors/AppError';
 import { embeddingsRepository } from './embeddings.repository';
 import { geminiEmbeddingService } from './services/gemini-embedding.service';
+import { vectorStoreService } from '../vector-store/vector-store.service';
 import type { EmbeddingMode, EmbeddingStatusResponse, GenerateEmbeddingsResult } from './embeddings.types';
-import type { Document } from '@prisma/client';
+import type { Document, VectorStatus } from '@prisma/client';
 
 const activeEmbeddings = new Set<string>();
 
@@ -17,6 +18,11 @@ const toStatus = (document: Document, totalChunks?: number | null): EmbeddingSta
   embeddingStartedAt: document.embeddingStartedAt,
   embeddingCompletedAt: document.embeddingCompletedAt,
   embeddingError: document.embeddingError,
+  vectorStatus: document.vectorStatus,
+  vectorStoredCount: document.vectorStoredCount,
+  vectorFailedCount: document.vectorFailedCount,
+  vectorCompletedAt: document.vectorCompletedAt,
+  vectorError: document.vectorError,
 });
 
 const assertReadyForEmbedding = (document: Document & { workspace: { organizationId: string } }) => {
@@ -45,7 +51,7 @@ export const embeddingsService = {
       throw new ConflictError('Embedding generation is already running for this document');
     }
 
-    if (!force && document.embeddingStatus === 'COMPLETED') {
+    if (!force && document.embeddingStatus === 'COMPLETED' && document.vectorStatus === 'COMPLETED') {
       return toStatus(document);
     }
 
@@ -69,6 +75,10 @@ export const embeddingsService = {
         embeddingStartedAt: new Date(),
         embeddingCompletedAt: null,
         embeddingError: null,
+        vectorStatus: 'PROCESSING',
+        vectorStartedAt: new Date(),
+        vectorCompletedAt: null,
+        vectorError: null,
       },
       document.chunkCount
     );
@@ -97,18 +107,33 @@ export const embeddingsService = {
         throw new AppError('INVALID_CHUNK_CONTENT', 'One or more chunks contain empty content.', 422);
       }
 
-      // Idempotency: if already fully embedded with same model/dimensions and not forced, complete.
-      if (!force && document.embeddingStatus === 'COMPLETED' && document.embeddingModel === embeddings.model && document.embeddingDimensions === embeddings.dimensions && document.embeddedChunkCount === validChunks.length) {
+      // Idempotency: only skip when generation metadata AND vectors are complete.
+      if (
+        !force &&
+        document.embeddingStatus === 'COMPLETED' &&
+        document.vectorStatus === 'COMPLETED' &&
+        document.embeddingModel === embeddings.model &&
+        document.embeddingDimensions === embeddings.dimensions &&
+        document.embeddedChunkCount === validChunks.length
+      ) {
         return;
       }
 
+      // Resume safely: a partial previous run leaves successfully persisted vectors
+      // in pgvector. Those chunks are skipped unless the caller explicitly forces a
+      // full regeneration.
+      const storedChunkIds = force
+        ? new Set<string>()
+        : new Set(await vectorStoreService.listStoredChunkIds(documentId));
+      const targets = validChunks.filter((chunk) => !storedChunkIds.has(chunk.id));
+
       let processed = 0;
-      for (let i = 0; i < validChunks.length; i += embeddings.batchSize) {
+      for (let i = 0; i < targets.length; i += embeddings.batchSize) {
         if (Date.now() - startedAt > embeddings.timeoutMs) {
           throw new AppError('EMBEDDING_TIMEOUT', 'Embedding generation exceeded the configured timeout.', 504);
         }
 
-        const batch = validChunks.slice(i, i + embeddings.batchSize).map((c) => ({
+        const batch = targets.slice(i, i + embeddings.batchSize).map((c) => ({
           chunkId: c.id,
           chunkIndex: c.chunkIndex,
           content: c.content,
@@ -116,7 +141,6 @@ export const embeddingsService = {
 
         const records = await geminiEmbeddingService.embedBatch(batch);
 
-        // Phase 7 sink: vectors validated/mapped here; Option A persists metadata only.
         await embeddingsRepository.markChunksEmbedded({
           documentId,
           organizationId: document.organizationId,
@@ -126,21 +150,64 @@ export const embeddingsService = {
           chunks: records.map((r) => ({ chunkId: r.chunkId, chunkIndex: r.chunkIndex })),
         });
 
+        // Phase 7: persist the exact validated vectors per batch. A later batch
+        // failure never rolls back batches that already succeeded.
+        await vectorStoreService.persistValidatedBatch({
+          documentId,
+          organizationId: document.organizationId,
+          model: embeddings.model,
+          dimensions: embeddings.dimensions,
+          records,
+        });
+
         processed += records.length;
+        const storedNow = await vectorStoreService.countStored(documentId);
+        await embeddingsRepository.markVectorProgress(documentId, storedNow, Math.max(validChunks.length - storedNow, 0));
         console.info(`[embeddings] ${documentId} batch ${Math.floor(i / embeddings.batchSize) + 1}: ${processed}/${validChunks.length}`);
       }
 
+      const storedCount = await vectorStoreService.countStored(documentId);
+      if (storedCount !== validChunks.length) {
+        throw new AppError(
+          'VECTOR_STORE_INCOMPLETE',
+          `Stored ${storedCount} of ${validChunks.length} expected vectors.`,
+          409
+        );
+      }
+
       await embeddingsRepository.complete(documentId, {
-        embeddedChunkCount: processed,
+        embeddedChunkCount: validChunks.length,
         model: embeddings.model,
         dimensions: embeddings.dimensions,
+        vector: { status: 'COMPLETED', storedCount, failedCount: 0 },
       });
 
-      console.info(`[embeddings] completed ${documentId} (${processed} chunks, ${embeddings.model}, ${embeddings.dimensions}d)`);
+      console.info(`[embeddings] completed ${documentId} (${processed} chunks, ${embeddings.model}, ${embeddings.dimensions}d, ${storedCount} vectors)`);
     } catch (error) {
       const appError = error instanceof AppError ? error : new AppError('EMBEDDING_FAILED', 'Embedding generation failed.', 500);
+
+      let storedCount: number;
       try {
-        await embeddingsRepository.fail(documentId, appError.code, appError.message);
+        storedCount = await vectorStoreService.countStored(documentId);
+      } catch {
+        storedCount = 0;
+      }
+      const document = await embeddingsRepository.findById(documentId).catch(() => null);
+      const totalChunks = document?.chunkCount ?? 0;
+      const failedCount = Math.max(totalChunks - storedCount, 0);
+      const vectorStatus: Extract<VectorStatus, 'COMPLETED' | 'PARTIALLY_COMPLETED' | 'FAILED'> =
+        totalChunks > 0 && storedCount === totalChunks
+          ? 'COMPLETED'
+          : storedCount > 0
+            ? 'PARTIALLY_COMPLETED'
+            : 'FAILED';
+
+      try {
+        await embeddingsRepository.fail(documentId, appError.code, appError.message, {
+          status: vectorStatus,
+          storedCount,
+          failedCount,
+        });
       } catch (persistError) {
         console.error(`[embeddings] could not persist failure for ${documentId}:`, persistError instanceof Error ? persistError.message : 'unknown error');
       }
@@ -165,6 +232,9 @@ export const embeddingsService = {
       embeddingModel: status.embeddingModel ?? config.embeddings.model,
       dimensions: status.embeddingDimensions ?? config.embeddings.dimensions,
       status: status.embeddingStatus === 'FAILED' ? 'FAILED' : 'COMPLETED',
+      vectorStatus: status.vectorStatus,
+      vectorsStored: status.vectorStoredCount ?? 0,
+      vectorsFailed: status.vectorFailedCount ?? 0,
     };
   },
 };

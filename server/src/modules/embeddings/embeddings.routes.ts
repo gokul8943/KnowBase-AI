@@ -12,7 +12,7 @@ router.use(authMiddleware);
  * /api/embeddings/documents/{documentId}/generate:
  *   post:
  *     tags: [Embeddings]
- *     summary: Generate Gemini embeddings for a document's chunks (Phase 6, Option A metadata only)
+ *     summary: Generate Gemini embeddings and persist validated vectors with pgvector (Phases 6-7)
  *     security:
  *       - bearerAuth: []
  *     parameters:

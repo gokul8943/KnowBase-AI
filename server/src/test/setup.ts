@@ -23,10 +23,14 @@ vi.mock('../config/prisma', () => ({
     document: createMockModel(),
     documentChunk: createMockModel(),
     documentChunkEmbedding: createMockModel(),
+    documentEmbedding: createMockModel(),
     $connect: vi.fn(),
     $disconnect: vi.fn(),
     $transaction: vi.fn((callback) => callback(vi.mocked(vi.fn()))),
     $queryRaw: vi.fn(),
+    $queryRawUnsafe: vi.fn(),
+    $executeRaw: vi.fn(),
+    $executeRawUnsafe: vi.fn(),
   },
 }));
 

@@ -137,12 +137,22 @@ export const documentRepository = {
   },
 
   async softDelete(id: string): Promise<Document> {
-    return prisma.document.update({
-      where: { id },
-      data: {
-        status: 'DELETED',
-        deletedAt: new Date(),
-      },
+    return prisma.$transaction(async (tx) => {
+      // Phase 7: derived vectors must not outlive a deleted document.
+      await tx.documentEmbedding.deleteMany({ where: { documentId: id } });
+      return tx.document.update({
+        where: { id },
+        data: {
+          status: 'DELETED',
+          deletedAt: new Date(),
+          vectorStatus: 'PENDING',
+          vectorStartedAt: null,
+          vectorCompletedAt: null,
+          vectorStoredCount: 0,
+          vectorFailedCount: 0,
+          vectorError: null,
+        },
+      });
     });
   },
 

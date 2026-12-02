@@ -54,6 +54,7 @@ model Organization {
   invitations Invitation[]
   documents   Document[]
   chunks      DocumentChunk[]
+  embeddings  DocumentEmbedding[]
 
   @@index([slug])
   @@map("organizations")
@@ -152,7 +153,7 @@ model Document {
   chunkingError         String?
   chunks                DocumentChunk[]
 
-  // Phase 6: embedding metadata/state only. Vectors are deferred to Phase 7 (Option A).
+  // Phase 6: embedding generation metadata/state.
   embeddingStatus       EmbeddingStatus @default(NOT_STARTED)
   embeddingStartedAt    DateTime?
   embeddingCompletedAt  DateTime?
@@ -161,6 +162,16 @@ model Document {
   embeddedChunkCount    Int?
   embeddingError        String?
   chunkEmbeddings       DocumentChunkEmbedding[]
+
+  // Phase 7: pgvector persistence state. Kept separate from generation status so
+  // vector-only resyncs do not overwrite the Phase 6 lifecycle.
+  vectorStatus          VectorStatus   @default(PENDING)
+  vectorStartedAt       DateTime?
+  vectorCompletedAt     DateTime?
+  vectorStoredCount     Int?
+  vectorFailedCount     Int?
+  vectorError           String?
+  embeddings            DocumentEmbedding[]
 
   createdAt             DateTime        @default(now())
   updatedAt             DateTime        @updatedAt
@@ -179,6 +190,8 @@ model Document {
   @@index([workspaceId, chunkingStatus])
   @@index([embeddingStatus])
   @@index([workspaceId, embeddingStatus])
+  @@index([vectorStatus])
+  @@index([workspaceId, vectorStatus])
   @@map("documents")
 }
 
@@ -210,7 +223,8 @@ model DocumentChunk {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  embedding DocumentChunkEmbedding?
+  embedding  DocumentChunkEmbedding?
+  embeddings DocumentEmbedding[]
 
   @@unique([documentId, chunkIndex])
   @@index([documentId])
@@ -220,7 +234,7 @@ model DocumentChunk {
   @@map("document_chunks")
 }
 
-/// Phase 6: embedding metadata/state per chunk. No vector is stored (Option A / Phase 7).
+/// Phase 6: embedding metadata/state per chunk. Phase 7 stores validated vectors separately.
 model DocumentChunkEmbedding {
   id             String        @id @default(cuid())
   documentId     String
@@ -245,6 +259,33 @@ model DocumentChunkEmbedding {
   @@index([workspaceId])
   @@index([documentId, status])
   @@map("document_chunk_embeddings")
+}
+
+/// Phase 7: a validated vector persisted through pgvector.
+/// `embedding` is intentionally Unsupported in Prisma Client; all vector access is
+/// confined to vector-store.repository.ts using parameterized SQL.
+model DocumentEmbedding {
+  id             String        @id @default(cuid())
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  documentId     String
+  document       Document      @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  chunkId        String
+  chunk          DocumentChunk @relation(fields: [chunkId], references: [id], onDelete: Cascade)
+  embedding      Unsupported("vector(1536)")
+  embeddingModel String
+  dimensions     Int
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // One active vector per chunk/model/configuration. Regeneration upserts in place.
+  @@unique([chunkId, embeddingModel])
+  @@index([organizationId])
+  @@index([documentId])
+  @@index([chunkId])
+  @@index([embeddingModel])
+  @@map("document_embeddings")
 }
 
 enum MemberRole {
@@ -289,5 +330,13 @@ enum EmbeddingStatus {
   NOT_STARTED
   PROCESSING
   COMPLETED
+  FAILED
+}
+
+enum VectorStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  PARTIALLY_COMPLETED
   FAILED
 }

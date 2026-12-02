@@ -1,13 +1,20 @@
-import type { Document, DocumentChunk, Prisma } from '@prisma/client';
+import type { Document, DocumentChunk, Prisma, VectorStatus } from '@prisma/client';
 import { prisma } from '../../config/prisma';
 import type { EmbeddingMode } from './embeddings.types';
 
 type AccessibleDocument = Document & { workspace: { organizationId: string } };
 
+export interface VectorCompletionState {
+  status: Extract<VectorStatus, 'COMPLETED' | 'PARTIALLY_COMPLETED' | 'FAILED'>;
+  storedCount: number;
+  failedCount: number;
+}
+
 export interface CompleteEmbeddingInput {
   embeddedChunkCount: number;
   model: string;
   dimensions: number;
+  vector: VectorCompletionState;
 }
 
 export const embeddingsRepository = {
@@ -29,15 +36,33 @@ export const embeddingsRepository = {
   },
 
   async claim(documentId: string, mode: EmbeddingMode, staleBefore: Date): Promise<boolean> {
+    // A Phase 6-completed document without persisted vectors is still eligible:
+    // it needs regeneration before Phase 7 can store vectors.
     const claimCondition: Prisma.DocumentWhereInput =
       mode === 'generate'
-        ? { embeddingStatus: { in: ['NOT_STARTED', 'FAILED'] } }
+        ? {
+            OR: [
+              { embeddingStatus: { in: ['NOT_STARTED', 'FAILED'] } },
+              { embeddingStatus: 'COMPLETED', vectorStatus: { not: 'COMPLETED' } },
+            ],
+          }
         : {
             OR: [
               { embeddingStatus: 'FAILED' },
               { embeddingStatus: 'PROCESSING', embeddingStartedAt: { lt: staleBefore } },
+              { vectorStatus: { in: ['FAILED', 'PARTIALLY_COMPLETED'] } },
             ],
           };
+
+    // Phase 6 and Phase 7 share the vector state. Do not start generation while a
+    // vector-only sync holds a fresh claim, or both pipelines would call Gemini.
+    const vectorNotBusy: Prisma.DocumentWhereInput = {
+      OR: [
+        { vectorStatus: { not: 'PROCESSING' } },
+        { vectorStatus: 'PROCESSING', vectorStartedAt: null },
+        { vectorStatus: 'PROCESSING', vectorStartedAt: { lt: staleBefore } },
+      ],
+    };
 
     const result = await prisma.document.updateMany({
       where: {
@@ -46,13 +71,17 @@ export const embeddingsRepository = {
         status: 'UPLOADED',
         extractionStatus: 'COMPLETED',
         chunkingStatus: 'COMPLETED',
-        ...claimCondition,
+        AND: [claimCondition, vectorNotBusy],
       },
       data: {
         embeddingStatus: 'PROCESSING',
         embeddingStartedAt: new Date(),
         embeddingCompletedAt: null,
         embeddingError: null,
+        vectorStatus: 'PROCESSING',
+        vectorStartedAt: new Date(),
+        vectorCompletedAt: null,
+        vectorError: null,
       },
     });
     return result.count === 1;
@@ -114,27 +143,64 @@ export const embeddingsRepository = {
     });
   },
 
-  async complete(documentId: string, input: CompleteEmbeddingInput): Promise<Document> {
+  async markVectorProgress(documentId: string, storedCount: number, failedCount: number): Promise<Document> {
     return prisma.document.update({
       where: { id: documentId },
       data: {
-        embeddingStatus: 'COMPLETED',
-        embeddingCompletedAt: new Date(),
-        embeddingError: null,
-        embeddingModel: input.model,
-        embeddingDimensions: input.dimensions,
-        embeddedChunkCount: input.embeddedChunkCount,
+        vectorStoredCount: storedCount,
+        vectorFailedCount: failedCount,
       },
     });
   },
 
-  async fail(documentId: string, code: string, message: string): Promise<Document> {
+  async complete(documentId: string, input: CompleteEmbeddingInput): Promise<Document> {
+    const isFullyPersisted = input.vector.status === 'COMPLETED';
+    return prisma.document.update({
+      where: { id: documentId },
+      data: {
+        // The Phase 6 lifecycle is only COMPLETED when every expected vector is
+        // persisted. A partial vector write keeps the pipeline retryable.
+        embeddingStatus: isFullyPersisted ? 'COMPLETED' : 'FAILED',
+        embeddingCompletedAt: new Date(),
+        embeddingError: isFullyPersisted
+          ? null
+          : `VECTOR_STORE_INCOMPLETE: ${input.vector.failedCount} vector(s) were not persisted.`,
+        embeddingModel: input.model,
+        embeddingDimensions: input.dimensions,
+        embeddedChunkCount: input.embeddedChunkCount,
+        vectorStatus: input.vector.status,
+        vectorCompletedAt: new Date(),
+        vectorStoredCount: input.vector.storedCount,
+        vectorFailedCount: input.vector.failedCount,
+        vectorError: isFullyPersisted
+          ? null
+          : `VECTOR_STORE_INCOMPLETE: ${input.vector.failedCount} vector(s) were not persisted.`,
+      },
+    });
+  },
+
+  async fail(
+    documentId: string,
+    code: string,
+    message: string,
+    vector?: VectorCompletionState
+  ): Promise<Document> {
+    const error = `${code}: ${message}`;
     return prisma.document.update({
       where: { id: documentId },
       data: {
         embeddingStatus: 'FAILED',
         embeddingCompletedAt: new Date(),
-        embeddingError: `${code}: ${message}`,
+        embeddingError: error,
+        ...(vector
+          ? {
+              vectorStatus: vector.status,
+              vectorCompletedAt: new Date(),
+              vectorStoredCount: vector.storedCount,
+              vectorFailedCount: vector.failedCount,
+              vectorError: error,
+            }
+          : {}),
       },
     });
   },

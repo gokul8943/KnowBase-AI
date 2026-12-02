@@ -388,7 +388,7 @@ const swaggerOptions = {
         },
         EmbeddingStatus: {
           type: 'object',
-          description: 'Phase 6 embedding metadata/status. Option A: no embedding vectors are stored or returned.',
+          description: 'Phase 6 generation state plus Phase 7 vector persistence state. Embedding arrays are never returned.',
           properties: {
             documentId: { type: 'string' },
             embeddingStatus: {
@@ -402,6 +402,70 @@ const swaggerOptions = {
             embeddingStartedAt: { type: 'string', format: 'date-time', nullable: true },
             embeddingCompletedAt: { type: 'string', format: 'date-time', nullable: true },
             embeddingError: { type: 'string', nullable: true },
+            vectorStatus: {
+              type: 'string',
+              enum: ['PENDING', 'PROCESSING', 'COMPLETED', 'PARTIALLY_COMPLETED', 'FAILED'],
+            },
+            vectorStoredCount: { type: 'integer', nullable: true },
+            vectorFailedCount: { type: 'integer', nullable: true },
+            vectorCompletedAt: { type: 'string', format: 'date-time', nullable: true },
+            vectorError: { type: 'string', nullable: true },
+          },
+        },
+        VectorStoreStatus: {
+          type: 'object',
+          description: 'Phase 7 pgvector persistence status. Vectors are never returned.',
+          properties: {
+            documentId: { type: 'string' },
+            vectorStatus: {
+              type: 'string',
+              enum: ['PENDING', 'PROCESSING', 'COMPLETED', 'PARTIALLY_COMPLETED', 'FAILED'],
+            },
+            totalChunks: { type: 'integer' },
+            embeddedChunkCount: { type: 'integer', nullable: true },
+            vectorStoredCount: { type: 'integer' },
+            vectorFailedCount: { type: 'integer' },
+            embeddingModel: { type: 'string' },
+            embeddingDimensions: { type: 'integer' },
+            vectorStartedAt: { type: 'string', format: 'date-time', nullable: true },
+            vectorCompletedAt: { type: 'string', format: 'date-time', nullable: true },
+            vectorError: { type: 'string', nullable: true },
+          },
+        },
+        VectorModelStats: {
+          type: 'object',
+          properties: {
+            embeddingModel: { type: 'string' },
+            dimensions: { type: 'integer' },
+            vectorCount: { type: 'integer' },
+            lastStoredAt: { type: 'string', format: 'date-time', nullable: true },
+          },
+        },
+        VectorStoreStats: {
+          allOf: [
+            { $ref: '#/components/schemas/VectorStoreStatus' },
+            {
+              type: 'object',
+              properties: {
+                organizationId: { type: 'string' },
+                models: {
+                  type: 'array',
+                  items: { $ref: '#/components/schemas/VectorModelStats' },
+                },
+                isComplete: { type: 'boolean' },
+              },
+            },
+          ],
+        },
+        DeleteVectorsResponse: {
+          type: 'object',
+          properties: {
+            documentId: { type: 'string' },
+            deletedCount: { type: 'integer' },
+            vectorStatus: {
+              type: 'string',
+              enum: ['PENDING', 'COMPLETED', 'PARTIALLY_COMPLETED'],
+            },
           },
         },
         DocumentChunk: {
@@ -499,7 +563,8 @@ const swaggerOptions = {
       { name: 'Invitations', description: 'Invitation management endpoints' },
       { name: 'Document Processing', description: 'Text extraction, status and extracted content endpoints' },
       { name: 'Document Chunking', description: 'Character-based section-aware chunk generation and retrieval' },
-      { name: 'Embeddings', description: 'Gemini embedding generation metadata/status (Phase 6, Option A - no vector storage)' },
+      { name: 'Embeddings', description: 'Gemini embedding generation and Phase 7 vector persistence' },
+      { name: 'Vector Store', description: 'pgvector storage synchronization, status, statistics and deletion' },
       { name: 'Health', description: 'Health check endpoints' },
     ],
   },

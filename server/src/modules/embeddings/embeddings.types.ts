@@ -1,4 +1,4 @@
-import type { EmbeddingStatus } from '@prisma/client';
+import type { EmbeddingStatus, VectorStatus } from '@prisma/client';
 
 export type EmbeddingMode = 'generate' | 'retry';
 
@@ -12,6 +12,11 @@ export interface EmbeddingStatusResponse {
   embeddingStartedAt: Date | null;
   embeddingCompletedAt: Date | null;
   embeddingError: string | null;
+  vectorStatus: VectorStatus;
+  vectorStoredCount: number | null;
+  vectorFailedCount: number | null;
+  vectorCompletedAt: Date | null;
+  vectorError: string | null;
 }
 
 export interface GenerateEmbeddingsResult {
@@ -22,4 +27,7 @@ export interface GenerateEmbeddingsResult {
   embeddingModel: string;
   dimensions: number;
   status: 'COMPLETED' | 'FAILED';
+  vectorStatus: VectorStatus;
+  vectorsStored: number;
+  vectorsFailed: number;
 }

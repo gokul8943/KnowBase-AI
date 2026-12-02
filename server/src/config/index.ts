@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import { PGVECTOR_EMBEDDING_DIMENSIONS } from '../modules/vector-store/vector-store.constants';
 
 dotenv.config();
 
@@ -77,7 +78,7 @@ export const config = {
     timeoutMs: parseInt(process.env.DOCUMENT_CHUNKING_TIMEOUT_MS || '120000', 10),
   },
 
-  // Phase 6: Gemini embeddings. Option A stores metadata/state only (no vectors/pgvector).
+  // Phase 6: Gemini embeddings.
   embeddings: {
     geminiApiKey: process.env.GEMINI_API_KEY || '',
     model: process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-001',
@@ -86,6 +87,13 @@ export const config = {
     maxRetries: parseInt(process.env.EMBEDDING_MAX_RETRIES || '3', 10),
     retryBaseMs: parseInt(process.env.EMBEDDING_RETRY_BASE_MS || '500', 10),
     timeoutMs: parseInt(process.env.EMBEDDING_TIMEOUT_MS || '120000', 10),
+  },
+
+  // Phase 7: pgvector persistence. `dimensions` is fixed by the database migration.
+  vectorStore: {
+    dimensions: PGVECTOR_EMBEDDING_DIMENSIONS,
+    batchSize: parseInt(process.env.VECTOR_STORE_BATCH_SIZE || process.env.EMBEDDING_BATCH_SIZE || '50', 10),
+    timeoutMs: parseInt(process.env.VECTOR_STORE_TIMEOUT_MS || '120000', 10),
   },
 };
 
@@ -178,5 +186,19 @@ export const validateConfig = (): void => {
   }
   if (!Number.isInteger(embeddings.timeoutMs) || embeddings.timeoutMs < 1000 || embeddings.timeoutMs > 600000) {
     throw new Error('EMBEDDING_TIMEOUT_MS must be between 1000 and 600000');
+  }
+  if (embeddings.dimensions !== PGVECTOR_EMBEDDING_DIMENSIONS) {
+    throw new Error(
+      `GEMINI_EMBEDDING_DIMENSIONS must be ${PGVECTOR_EMBEDDING_DIMENSIONS} to match the pgvector column. ` +
+        'Changing dimensions requires a new PostgreSQL migration.'
+    );
+  }
+
+  const { vectorStore } = config;
+  if (!Number.isInteger(vectorStore.batchSize) || vectorStore.batchSize < 1 || vectorStore.batchSize > 100) {
+    throw new Error('VECTOR_STORE_BATCH_SIZE must be between 1 and 100');
+  }
+  if (!Number.isInteger(vectorStore.timeoutMs) || vectorStore.timeoutMs < 1000 || vectorStore.timeoutMs > 600000) {
+    throw new Error('VECTOR_STORE_TIMEOUT_MS must be between 1000 and 600000');
   }
 };
